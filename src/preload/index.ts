@@ -1,8 +1,22 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import { IPC, StoreKey, StoreSchema } from '../shared/types'
 
 // Custom APIs for renderer
-const api = {}
+const api = {
+  store: {
+    read: <K extends StoreKey>(key: K): Promise<StoreSchema[K]> =>
+      ipcRenderer.invoke(IPC.storeRead, key),
+    write: <K extends StoreKey>(key: K, value: StoreSchema[K]): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.storeWrite, key, value),
+    path: (): Promise<string> => ipcRenderer.invoke(IPC.storePath)
+  },
+  audio: {
+    list: (): Promise<{ name: string; url: string }[]> => ipcRenderer.invoke(IPC.audioList)
+  }
+}
+
+export type Api = typeof api
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
