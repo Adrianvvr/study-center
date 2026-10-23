@@ -2,16 +2,20 @@ import { createContext, useContext, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { Note, Reminder, StudySession, Subject } from '../../../shared/types'
 import { usePersistedState } from '../hooks/usePersistedState'
+import { normalizeSubject, type FullSubject } from '../lib/subjects'
+
+type SubjectPatch = Partial<Omit<Subject, 'id'>>
 
 interface DataCtx {
   ready: boolean
-  subjects: Subject[]
+  subjects: FullSubject[]
   notes: Note[]
   reminders: Reminder[]
   sessions: StudySession[]
   addSession: (s: Omit<StudySession, 'id'>) => void
   addSubject: (name: string, color: string) => Subject
-  updateSubject: (id: string, patch: Partial<Omit<Subject, 'id'>>) => void
+  /** Acepta un parche o una función (para editar listas internas sin pisar cambios) */
+  updateSubject: (id: string, patch: SubjectPatch | ((s: FullSubject) => SubjectPatch)) => void
   deleteSubject: (id: string) => void
   addNote: (subjectId: string | null) => Note
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'content' | 'subjectId'>>) => void
@@ -55,20 +59,28 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
     }
     return {
       ready: subj.ready && nts.ready && rem.ready && ses.ready,
-      subjects: subj.value,
+      subjects: subj.value.map(normalizeSubject),
       notes: nts.value,
       reminders: rem.value,
       sessions: ses.value,
       addSession: (s) => ses.setValue((l) => [...l, { ...s, id: crypto.randomUUID() }]),
       addSubject,
       updateSubject: (id, patch) =>
-        subj.setValue((l) => l.map((s) => (s.id === id ? { ...s, ...patch } : s))),
+        subj.setValue((l) =>
+          l.map((s) => {
+            if (s.id !== id) return s
+            const p = typeof patch === 'function' ? patch(normalizeSubject(s)) : patch
+            return { ...s, ...p }
+          })
+        ),
       deleteSubject: (id) => {
         subj.setValue((l) => l.filter((s) => s.id !== id))
         // Las notas no se pierden: quedan sin asignatura
         nts.setValue((l) => l.map((n) => (n.subjectId === id ? { ...n, subjectId: null } : n)))
         // El historial de estudio también se conserva
         ses.setValue((l) => l.map((x) => (x.subjectId === id ? { ...x, subjectId: null } : x)))
+        // Recordatorios y exámenes se mantienen, desvinculados
+        rem.setValue((l) => l.map((r) => (r.subjectId === id ? { ...r, subjectId: null } : r)))
       },
       addNote,
       updateNote: (id, patch) =>
@@ -77,7 +89,18 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       addReminder,
       updateReminder: (id, patch) =>
         rem.setValue((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r))),
-      deleteReminder: (id) => rem.setValue((l) => l.filter((r) => r.id !== id))
+      deleteReminder: (id) => {
+        rem.setValue((l) => l.filter((r) => r.id !== id))
+        // Los simulacros de ese examen pasan a ser práctica general
+        subj.setValue((l) =>
+          l.some((s) => s.practice?.some((p) => p.examId === id))
+            ? l.map((s) => ({
+                ...s,
+                practice: s.practice?.map((p) => (p.examId === id ? { ...p, examId: null } : p))
+              }))
+            : l
+        )
+      }
     }
     // setValue es estable; solo dependemos de los valores y ready
     // eslint-disable-next-line react-hooks/exhaustive-deps

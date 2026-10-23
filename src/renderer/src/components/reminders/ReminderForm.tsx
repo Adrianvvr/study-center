@@ -1,0 +1,186 @@
+import { useState } from 'react'
+import { CalendarDays, Check, GraduationCap, Plus, X } from 'lucide-react'
+import { useData } from '../../context/DataContext'
+import { addDays, shortDate } from '../../lib/dates'
+
+export interface ReminderDraft {
+  title: string
+  date: string | null
+  isExam: boolean
+  subjectId: string | null
+}
+
+const PRESETS: { label: string; days: number }[] = [
+  { label: 'Hoy', days: 0 },
+  { label: 'Mañana', days: 1 },
+  { label: '3 días', days: 3 },
+  { label: '1 sem', days: 7 }
+]
+
+/**
+ * Formulario compartido para crear y editar recordatorios.
+ * Atajos de fecha ("dentro de 3 días"…), asignatura opcional y marca de examen.
+ * Enter guarda, Esc cancela.
+ */
+export default function ReminderForm({
+  initial,
+  onSubmit,
+  onCancel,
+  editing = false,
+  lockSubject = false,
+  placeholder = 'Recuérdame…'
+}: {
+  initial: ReminderDraft
+  onSubmit: (d: ReminderDraft) => void
+  onCancel?: () => void
+  editing?: boolean
+  /** Oculta el selector de asignatura (p. ej. dentro de una asignatura) */
+  lockSubject?: boolean
+  placeholder?: string
+}): React.JSX.Element {
+  const { subjects } = useData()
+  const [title, setTitle] = useState(initial.title)
+  const [date, setDate] = useState(initial.date ?? '')
+  const [isExam, setIsExam] = useState(initial.isExam)
+  const [subjectId, setSubjectId] = useState(initial.subjectId ?? '')
+  const [custom, setCustom] = useState(false)
+
+  const presetActive = (days: number): boolean => !custom && date === addDays(days)
+  const isCustomDate = !!date && !PRESETS.some((p) => date === addDays(p.days))
+
+  const submit = (e: React.FormEvent): void => {
+    e.preventDefault()
+    if (!title.trim()) return
+    onSubmit({
+      title: title.trim(),
+      date: date || null,
+      isExam: isExam && !!date,
+      subjectId: subjectId || null
+    })
+    if (!editing) {
+      setTitle('')
+      setDate('')
+      setIsExam(false)
+      setCustom(false)
+      if (!lockSubject) setSubjectId('')
+    }
+  }
+
+  const chip = (active: boolean): string =>
+    `rounded-full px-2 py-0.5 text-[11px] font-medium transition ${
+      active ? 'bg-accent text-bg' : 'bg-accent-soft text-muted hover:text-ink'
+    }`
+
+  return (
+    <form
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && onCancel) {
+          e.stopPropagation()
+          onCancel()
+        }
+      }}
+      className="space-y-2"
+    >
+      <input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder={placeholder}
+        autoFocus={editing}
+        aria-label="Texto del recordatorio"
+        className="w-full rounded-lg border border-line bg-surface-strong px-3 py-1.5 text-sm outline-none focus:border-accent"
+      />
+
+      <div className="flex flex-wrap items-center gap-1">
+        {PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => {
+              setCustom(false)
+              setDate(presetActive(p.days) ? '' : addDays(p.days))
+            }}
+            className={chip(presetActive(p.days))}
+          >
+            {p.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setCustom((c) => !c)}
+          aria-label="Elegir fecha"
+          title="Elegir fecha"
+          className={`${chip(custom || isCustomDate)} flex items-center gap-1`}
+        >
+          <CalendarDays size={12} />
+          {isCustomDate && !custom ? shortDate(date) : ''}
+        </button>
+        {date && !custom && !isCustomDate && (
+          <span className="ml-auto text-[11px] text-muted">{shortDate(date)}</span>
+        )}
+      </div>
+
+      {custom && (
+        <input
+          type="date"
+          value={date}
+          autoFocus
+          onChange={(e) => {
+            setDate(e.target.value)
+            if (!e.target.value) setIsExam(false)
+          }}
+          aria-label="Fecha"
+          className="w-full rounded-lg border border-line bg-surface-strong px-2 py-1 text-xs outline-none focus:border-accent"
+        />
+      )}
+
+      <div className="flex items-center gap-2">
+        {!lockSubject && (
+          <select
+            value={subjectId}
+            onChange={(e) => setSubjectId(e.target.value)}
+            aria-label="Asignatura"
+            className="min-w-0 flex-1 rounded-lg border border-line bg-surface-strong px-2 py-1 text-xs outline-none focus:border-accent"
+          >
+            <option value="">Sin asignatura</option>
+            {subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={() => setIsExam((x) => !x)}
+          disabled={!date}
+          title={date ? 'Marcar como examen' : 'Pon una fecha para marcarlo como examen'}
+          aria-pressed={isExam}
+          className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs transition disabled:opacity-40 ${
+            isExam && date ? 'bg-accent-strong text-bg' : 'bg-accent-soft text-muted hover:text-ink'
+          } ${lockSubject ? 'mr-auto' : ''}`}
+        >
+          <GraduationCap size={13} /> Examen
+        </button>
+        {editing && onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Cancelar"
+            className="rounded-lg bg-accent-soft p-1.5 text-muted transition hover:text-ink"
+          >
+            <X size={16} />
+          </button>
+        )}
+        <button
+          type="submit"
+          aria-label={editing ? 'Guardar' : 'Añadir'}
+          disabled={!title.trim()}
+          className="rounded-lg bg-accent p-1.5 text-bg transition hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
+        >
+          {editing ? <Check size={16} /> : <Plus size={16} />}
+        </button>
+      </div>
+    </form>
+  )
+}

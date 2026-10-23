@@ -22,15 +22,57 @@ export interface Settings {
   audio: { volume: number; lastTrack: string | null }
   /** Notificaciones del sistema para exámenes próximos */
   examAlerts: { enabled: boolean; days: number }
+  /** Notificación del sistema el día de cada recordatorio */
+  reminderAlerts?: boolean
+}
+
+/** Estado de un tema del temario. */
+export type TopicStatus = 'todo' | 'doing' | 'done'
+
+export interface Topic {
+  id: string
+  title: string
+  status: TopicStatus
+  /** Vueltas de repaso completadas */
+  reviews: number
+}
+
+export type StageKind = 'study' | 'review' | 'exams'
+
+/** Etapa del plan de una asignatura (estudio, repaso, exámenes…). */
+export interface Stage {
+  id: string
+  name: string
+  kind: StageKind
+  /** Fechas locales YYYY-MM-DD opcionales */
+  start: string | null
+  end: string | null
+  done: boolean
+}
+
+/** Examen de práctica / simulacro realizado. */
+export interface PracticeAttempt {
+  id: string
+  /** Examen (recordatorio isExam) al que prepara; null = práctica general */
+  examId: string | null
+  /** Fecha local YYYY-MM-DD */
+  date: string
+  /** Nota obtenida (null = solo contar) */
+  score: number | null
+  /** Nota máxima posible */
+  max: number
 }
 
 export interface Subject {
   id: string
   name: string
   color: string
-  /** Progreso 0-100 */
+  /** Progreso manual 0-100 (solo se usa si no hay temario) */
   progress: number
   createdAt: string
+  topics?: Topic[]
+  stages?: Stage[]
+  practice?: PracticeAttempt[]
 }
 
 export interface Note {
@@ -50,6 +92,10 @@ export interface Reminder {
   date: string | null
   isExam: boolean
   done: boolean
+  /** Asignatura vinculada (opcional) */
+  subjectId?: string | null
+  /** Nota real obtenida en el examen */
+  grade?: number | null
 }
 
 /** Sesión de estudio completada (Pomodoro). */
@@ -83,7 +129,8 @@ export const DEFAULT_SETTINGS: Settings = {
     sessionsBeforeLongBreak: 4
   },
   audio: { volume: 0.5, lastTrack: null },
-  examAlerts: { enabled: true, days: 3 }
+  examAlerts: { enabled: true, days: 3 },
+  reminderAlerts: true
 }
 
 export const DEFAULTS: StoreSchema = {

@@ -32,6 +32,22 @@ export function lastDays(n: number): string[] {
   })
 }
 
+/** Fecha local 'YYYY-MM-DD' dentro de n días (desde hoy, o desde `from`). */
+export function addDays(n: number, from?: string | null): string {
+  const d = from ? new Date(from + 'T00:00:00') : new Date()
+  d.setDate(d.getDate() + n)
+  return localDateStr(d)
+}
+
+/** 'mié 28 oct' */
+export function shortDate(iso: string): string {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  })
+}
+
 export function formatMinutes(min: number): string {
   const h = Math.floor(min / 60)
   const m = Math.round(min % 60)
