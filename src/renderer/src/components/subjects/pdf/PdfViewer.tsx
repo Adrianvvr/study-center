@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eraser,
+  Eye,
   Highlighter,
   Maximize,
   MousePointer2,
@@ -12,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Pen,
+  Pencil,
   Type,
   Undo2,
   ZoomIn,
@@ -119,6 +121,7 @@ export default function PdfViewer({
   const [containerW, setContainerW] = useState(0)
   const [dims, setDims] = useState({ w: 0, h: 0, base: 1 })
 
+  const [viewMode, setViewMode] = useState<'view' | 'edit'>('edit')
   const [tool, setTool] = useState<AnnotationTool>('none')
   const [color, setColor] = useState(COLORS[1])
   const [sizeIdx, setSizeIdx] = useState(1)
@@ -402,14 +405,14 @@ export default function PdfViewer({
     return () => window.removeEventListener('keydown', onKey)
   }, [pdf, pasteImage])
 
-  // Zoom escrito a mano: solo enteros de 1 a 100; cualquier otro valor se descarta
+  // Zoom escrito a mano: enteros de 1 a MAX_SCALE*100; cualquier otro valor se descarta
   const [zoomDraft, setZoomDraft] = useState<string | null>(null)
   const commitZoom = (): void => {
     const raw = zoomDraft
     setZoomDraft(null)
-    if (raw === null || !/^\d{1,3}$/.test(raw)) return
+    if (raw === null || !/^\d{1,4}$/.test(raw)) return
     const n = Number(raw)
-    if (n < 1 || n > 100) return
+    if (n < 1 || n > MAX_SCALE * 100) return
     setFit(false)
     setScale(n / 100)
   }
@@ -499,9 +502,9 @@ export default function PdfViewer({
                   e.currentTarget.blur()
                 }
               }}
-              aria-label="Porcentaje de zoom (1-100)"
-              title="Escribe un zoom del 1 al 100 y pulsa Intro"
-              className="w-10 rounded-md border border-transparent bg-transparent px-0.5 py-0.5 text-right text-xs text-ink outline-none hover:border-line focus:border-accent"
+              aria-label="Porcentaje de zoom"
+              title="Escribe un zoom y pulsa Intro"
+              className="w-12 rounded-md border border-transparent bg-transparent px-0.5 py-0.5 text-right text-xs text-ink outline-none hover:border-line focus:border-accent"
             />
             %
           </span>
@@ -528,16 +531,37 @@ export default function PdfViewer({
 
         <button
           type="button"
-          onClick={onToggleExpanded}
+          onClick={() => {
+            // Al entrar en pantalla completa: zoom 100% fijo, no ajuste al ancho
+            if (!expanded) {
+              setFit(false)
+              setScale(1)
+            }
+            onToggleExpanded()
+          }}
           title={expanded ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
           aria-label={expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
           className={btn(expanded)}
         >
           {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
         </button>
+
+        {/* Toggle Ver / Editar: muestra el modo al que irás al pulsar */}
+        <span className="mx-1 h-5 w-px bg-line" />
+        <button
+          type="button"
+          onClick={() => setViewMode((m) => (m === 'edit' ? 'view' : 'edit'))}
+          title={viewMode === 'edit' ? 'Cambiar a modo lectura (oculta herramientas)' : 'Cambiar a modo edición'}
+          aria-label={viewMode === 'edit' ? 'Cambiar a modo lectura' : 'Cambiar a modo edición'}
+          className={btn(viewMode === 'view')}
+        >
+          {viewMode === 'edit' ? <Eye size={15} /> : <Pencil size={15} />}
+          <span className="ml-1 hidden sm:inline">{viewMode === 'edit' ? 'Ver' : 'Editar'}</span>
+        </button>
       </div>
 
-      {/* Herramientas de anotación */}
+      {/* Herramientas de anotación — solo en modo edición */}
+      {viewMode === 'edit' && (
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line/60 px-3 py-1.5">
         {TOOLS.map((t) => (
           <button
@@ -635,6 +659,7 @@ export default function PdfViewer({
           </button>
         </span>
       </div>
+      )}
 
       {/* Zona de lectura: fondo neutro de baja fatiga visual */}
       <div
@@ -662,11 +687,12 @@ export default function PdfViewer({
               width={dims.w}
               height={dims.h}
               items={items}
-              tool={tool}
+              tool={viewMode === 'view' ? 'none' : tool}
               color={color}
               size={size}
               baseWidth={dims.base}
-              onChange={update}
+              onChange={viewMode === 'view' ? () => {} : update}
+              readOnly={viewMode === 'view'}
             />
           </div>
         )}

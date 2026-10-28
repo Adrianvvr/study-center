@@ -16,6 +16,8 @@ interface Props {
   /** Ancho de página a escala 1, para normalizar grosores y textos */
   baseWidth: number
   onChange: (updater: (prev: PdfAnnotation[]) => PdfAnnotation[]) => void
+  /** En modo lectura no se muestran controles de edición ni se permiten interacciones */
+  readOnly?: boolean
 }
 
 const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n))
@@ -66,7 +68,8 @@ export default function AnnotationLayer({
   color,
   size,
   baseWidth,
-  onChange
+  onChange,
+  readOnly = false
 }: Props): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -131,8 +134,8 @@ export default function AnnotationLayer({
     ]
   }
 
-  const drawing = tool === 'pen' || tool === 'highlighter'
-  const textInteractive = tool === 'text' || tool === 'none'
+  const drawing = (tool === 'pen' || tool === 'highlighter') && !readOnly
+  const textInteractive = (tool === 'text' || tool === 'none') && !readOnly
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
     if (!drawing || e.button !== 0) return
@@ -285,7 +288,7 @@ export default function AnnotationLayer({
   const patchText = (id: string, p: Partial<PdfText>): void =>
     onChange((prev) => prev.map((it) => (it.id === id && it.kind === 'text' ? { ...it, ...p } : it)))
 
-  /** Barra de formato (tamaño, negrita, cursiva, subrayado) sobre la celda de texto. */
+  /** Barra de formato (tamaño, negrita, cursiva, subrayado, color) sobre la celda de texto. */
   const formatBar = (t: PdfText): React.JSX.Element => {
     const pt = t.size * baseWidth
     const idx = FONT_SIZES.reduce(
@@ -294,6 +297,10 @@ export default function AnnotationLayer({
     )
     const setSize = (i: number): void =>
       patchText(t.id, { size: FONT_SIZES[clamp(i, 0, FONT_SIZES.length - 1)] / baseWidth })
+    const setSizeByValue = (v: number): void => {
+      if (!Number.isFinite(v) || v < 1) return
+      patchText(t.id, { size: Math.max(1, Math.round(v)) / baseWidth })
+    }
     const btn = (on: boolean): string =>
       `flex h-6 min-w-6 items-center justify-center rounded px-1 text-xs transition ${
         on ? 'bg-accent text-bg' : 'hover:bg-accent-soft'
@@ -320,9 +327,24 @@ export default function AnnotationLayer({
           <button type="button" aria-label="Reducir tamaño" className={btn(false)} onClick={() => setSize(idx - 1)} {...keep}>
             −
           </button>
-          <span className="w-7 text-center tabular-nums" title="Tamaño de letra">
-            {FONT_SIZES[idx]}
-          </span>
+          {/* Tamaño de fuente editable a mano */}
+          <input
+            type="number"
+            min={1}
+            max={400}
+            value={Math.round(pt)}
+            aria-label="Tamaño de letra"
+            title="Escribe el tamaño en puntos y pulsa Intro"
+            onMouseDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setSizeByValue(Number(e.target.value))}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            className="w-8 rounded bg-transparent text-center tabular-nums outline-none hover:border hover:border-line focus:border focus:border-accent"
+          />
           <button type="button" aria-label="Aumentar tamaño" className={btn(false)} onClick={() => setSize(idx + 1)} {...keep}>
             +
           </button>
@@ -336,12 +358,35 @@ export default function AnnotationLayer({
           <button type="button" aria-label="Subrayado" aria-pressed={!!t.underline} className={`${btn(!!t.underline)} underline`} onClick={() => patchText(t.id, { underline: !t.underline })} {...keep}>
             U
           </button>
+          <span className="mx-0.5 h-4 w-px bg-line" />
+          {/* Selector de color de texto */}
+          <label
+            title="Color del texto"
+            aria-label="Color del texto"
+            onMouseDown={(e) => e.preventDefault()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded hover:bg-accent-soft"
+            style={{ color: t.color }}
+          >
+            <span
+              className="h-4 w-4 rounded-full border border-black/20 shadow-sm"
+              style={{ background: t.color }}
+            />
+            <input
+              type="color"
+              value={t.color}
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onChange={(e) => patchText(t.id, { color: e.target.value })}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+            />
+          </label>
         </div>
       </div>
     )
   }
   // Las fotos se mueven con la herramienta de selección (la de texto tapa su capa)
-  const imgInteractive = tool === 'none'
+  const imgInteractive = tool === 'none' && !readOnly
 
   return (
     <>
