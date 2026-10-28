@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { IPC, StoreKey, StoreSchema } from '../shared/types'
 
@@ -13,6 +13,20 @@ const api = {
   },
   audio: {
     list: (): Promise<{ name: string; url: string }[]> => ipcRenderer.invoke(IPC.audioList)
+  },
+  pdf: {
+    pick: (): Promise<{ path: string; name: string; size: number }[]> =>
+      ipcRenderer.invoke(IPC.pdfPick),
+    stat: (p: string): Promise<{ path: string; name: string; size: number } | null> =>
+      ipcRenderer.invoke(IPC.pdfStat, p),
+    read: (p: string): Promise<Uint8Array | null> => ipcRenderer.invoke(IPC.pdfRead, p),
+    pathOf: (f: File): string => webUtils.getPathForFile(f),
+    annLoad: (id: string): Promise<unknown> => ipcRenderer.invoke(IPC.annLoad, id),
+    annSave: (id: string, data: unknown): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.annSave, id, data),
+    annSaveSync: (id: string, data: unknown): boolean =>
+      ipcRenderer.sendSync(IPC.annSaveSync, id, data),
+    annDelete: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.annDelete, id)
   }
 }
 

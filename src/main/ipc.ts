@@ -1,11 +1,27 @@
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { basename } from 'path'
 import { join } from 'path'
-import { promises as fs } from 'fs'
+import { promises as fs, mkdirSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { IPC } from '../shared/types'
 import { dataDir, isStoreKey, readStore, writeStore } from './store'
 
 const AUDIO_EXT = ['.mp3', '.ogg', '.wav', '.m4a', '.flac']
+
+const annDir = (): string => join(dataDir(), 'pdf-annotations')
+const annFile = (id: string): string => {
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) throw new Error('Id inválido')
+  return join(annDir(), `${id}.json`)
+}
+const assertPdf = (p: unknown): string => {
+  if (typeof p !== 'string' || !p.toLowerCase().endsWith('.pdf')) throw new Error('Ruta inválida')
+  return p
+}
+const pdfInfo = async (p: string): Promise<{ path: string; name: string; size: number }> => ({
+  path: p,
+  name: basename(p),
+  size: (await fs.stat(p)).size
+})
 
 export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.storeRead, (_e, key: unknown) => {
@@ -22,6 +38,65 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC.storePath, () => dataDir())
+
+  // ── PDFs: se quedan en su ubicación original; solo se guarda la ruta ──
+  ipcMain.handle(IPC.pdfPick, async (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts = {
+      title: 'Añadir PDFs',
+      properties: ['openFile', 'multiSelections'] as ('openFile' | 'multiSelections')[],
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (r.canceled) return []
+    return Promise.all(r.filePaths.map(pdfInfo))
+  })
+
+  ipcMain.handle(IPC.pdfStat, async (_e, p: unknown) => {
+    try {
+      return await pdfInfo(assertPdf(p))
+    } catch {
+      return null
+    }
+  })
+
+  ipcMain.handle(IPC.pdfRead, async (_e, p: unknown) => {
+    try {
+      return new Uint8Array(await fs.readFile(assertPdf(p)))
+    } catch {
+      return null
+    }
+  })
+
+  // ── Anotaciones: un JSON por documento en userData/data/pdf-annotations ──
+  ipcMain.handle(IPC.annLoad, async (_e, id: string) => {
+    try {
+      return JSON.parse(await fs.readFile(annFile(id), 'utf-8'))
+    } catch {
+      return null
+    }
+  })
+  ipcMain.handle(IPC.annSave, async (_e, id: string, data: unknown) => {
+    await fs.mkdir(annDir(), { recursive: true })
+    const tmp = annFile(id) + '.tmp'
+    await fs.writeFile(tmp, JSON.stringify(data), 'utf-8')
+    await fs.rename(tmp, annFile(id))
+    return true
+  })
+  // Síncrono: garantiza el guardado al cerrar la ventana
+  ipcMain.on(IPC.annSaveSync, (e, id: string, data: unknown) => {
+    try {
+      mkdirSync(annDir(), { recursive: true })
+      writeFileSync(annFile(id), JSON.stringify(data), 'utf-8')
+      e.returnValue = true
+    } catch {
+      e.returnValue = false
+    }
+  })
+  ipcMain.handle(IPC.annDelete, async (_e, id: string) => {
+    await fs.rm(annFile(id), { force: true })
+    return true
+  })
 
   // Lista pistas de audio locales: <proyecto>/resources/audio (dev) o
   // <resources>/audio (build). Devuelve nombre + ruta file:// reproducible.

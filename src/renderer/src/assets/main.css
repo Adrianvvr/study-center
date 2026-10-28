@@ -155,3 +155,11 @@ body {
   border-color: var(--border);
   margin: 1rem 0;
 }
+
+/* Fondo neutro de baja fatiga visual para el lector de PDFs */
+.reader-bg {
+  background: hsl(var(--hue) 6% 80%);
+}
+:root[data-theme='dark'] .reader-bg {
+  background: hsl(var(--hue) 6% 12%);
+}

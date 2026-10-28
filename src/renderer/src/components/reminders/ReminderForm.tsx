@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CalendarDays, Check, GraduationCap, Plus, X } from 'lucide-react'
 import { useData } from '../../context/DataContext'
-import { addDays, shortDate } from '../../lib/dates'
+import { addDays, daysLeft, formatFullDate, remainingDaysText, shortDate } from '../../lib/dates'
 
 export interface ReminderDraft {
   title: string
@@ -109,29 +109,42 @@ export default function ReminderForm({
           type="button"
           onClick={() => setCustom((c) => !c)}
           aria-label="Elegir fecha"
-          title="Elegir fecha"
+          title="Elegir fecha (día/mes/año)"
           className={`${chip(custom || isCustomDate)} flex items-center gap-1`}
         >
           <CalendarDays size={12} />
-          {isCustomDate && !custom ? shortDate(date) : ''}
+          <span>{custom ? 'Cerrar fecha' : isCustomDate ? shortDate(date) : 'Otra fecha'}</span>
         </button>
-        {date && !custom && !isCustomDate && (
-          <span className="ml-auto text-[11px] text-muted">{shortDate(date)}</span>
+        {date && (
+          <span className="ml-auto text-[11px] font-semibold text-accent-strong">
+            {formatFullDate(date)} · {remainingDaysText(daysLeft(date))}
+          </span>
         )}
       </div>
 
       {custom && (
-        <input
-          type="date"
-          value={date}
-          autoFocus
-          onChange={(e) => {
-            setDate(e.target.value)
-            if (!e.target.value) setIsExam(false)
-          }}
-          aria-label="Fecha"
-          className="w-full rounded-lg border border-line bg-surface-strong px-2 py-1 text-xs outline-none focus:border-accent"
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            value={date}
+            autoFocus
+            onChange={(e) => {
+              setDate(e.target.value)
+              if (!e.target.value) setIsExam(false)
+            }}
+            aria-label="Fecha (día/mes/año)"
+            className="w-full rounded-lg border border-line bg-surface-strong px-2.5 py-1 text-xs outline-none focus:border-accent"
+          />
+          {date && (
+            <button
+              type="button"
+              onClick={() => setDate('')}
+              className="text-[11px] text-muted hover:text-ink shrink-0"
+            >
+              Quitar fecha
+            </button>
+          )}
+        </div>
       )}
 
       <div className="flex items-center gap-2">

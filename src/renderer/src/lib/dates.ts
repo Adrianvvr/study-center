@@ -15,6 +15,25 @@ export function daysLabel(d: number): string {
   return `en ${d} días`
 }
 
+/** Texto descriptivo del tiempo restante en días para recordatorios */
+export function remainingDaysText(d: number | null): string {
+  if (d === null) return ''
+  if (d < 0) return `hace ${-d} día${-d === 1 ? '' : 's'} (vencido)`
+  if (d === 0) return 'hoy'
+  if (d === 1) return 'mañana (1 día)'
+  return `en ${d} días`
+}
+
+/** Formato legible día/mes/año: '28 oct 2026' */
+export function formatFullDate(iso: string | null): string {
+  if (!iso) return ''
+  return new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  })
+}
+
 /** Fecha local 'YYYY-MM-DD' (no UTC, para que "hoy" sea el día real de la usuaria). */
 export function localDateStr(d: Date = new Date()): string {
   const y = d.getFullYear()

@@ -1,28 +1,89 @@
 import type {
   PracticeAttempt,
+  QuickNote,
   Reminder,
   Stage,
   StageKind,
   Subject,
+  Topic,
+  TopicPhases,
   TopicStatus
 } from '../../../shared/types'
 import { daysLeft } from './dates'
 
-/** Rellena los campos nuevos en asignaturas guardadas con versiones anteriores. */
-export function normalizeSubject(s: Subject): Required<Subject> {
+export interface NormalizedTopic extends Topic {
+  phases: TopicPhases
+}
+
+/** Convierte y asegura que un tema tenga sus fases de estudio (Leído, Resumen, Repasado). */
+export function normalizeTopic(t: Topic): NormalizedTopic {
+  if (t.phases) {
+    return {
+      ...t,
+      phases: {
+        read: Boolean(t.phases.read),
+        summary: Boolean(t.phases.summary),
+        reviewed: Boolean(t.phases.reviewed)
+      }
+    }
+  }
+
+  // Migración retrocompatible para temas antiguos que solo tenían status
+  if (t.status === 'done') {
+    return {
+      ...t,
+      phases: { read: true, summary: true, reviewed: true }
+    }
+  }
+  if (t.status === 'doing') {
+    return {
+      ...t,
+      phases: { read: true, summary: false, reviewed: false }
+    }
+  }
   return {
-    ...s,
-    progress: s.progress ?? 0,
-    topics: s.topics ?? [],
-    stages: s.stages ?? [],
-    practice: s.practice ?? []
+    ...t,
+    phases: { read: false, summary: false, reviewed: false }
   }
 }
 
-export type FullSubject = Required<Subject>
+/** Devuelve cuántas fases de estudio (0 a 3) tiene completadas un tema. */
+export function topicCompletedPhases(t: Topic): number {
+  const norm = normalizeTopic(t)
+  return (norm.phases.read ? 1 : 0) + (norm.phases.summary ? 1 : 0) + (norm.phases.reviewed ? 1 : 0)
+}
 
-/** Peso de cada estado en el progreso. "En curso" cuenta la mitad. */
-const WEIGHT: Record<TopicStatus, number> = { todo: 0, doing: 0.5, done: 1 }
+export interface FullSubject extends Subject {
+  progress: number
+  topics: NormalizedTopic[]
+  stages: Stage[]
+  practice: PracticeAttempt[]
+  quickNotes: QuickNote[]
+}
+
+/** Progreso 0-100: calculado automáticamente en base a las casillas de sus temas (3 por tema). */
+export function subjectProgress(s: Pick<Subject, 'topics' | 'progress'>): number {
+  const topics = s.topics ?? []
+  if (topics.length === 0) return s.progress ?? 0
+  const totalCheckboxes = topics.length * 3
+  const completedCheckboxes = topics.reduce((acc, t) => acc + topicCompletedPhases(t), 0)
+  return Math.round((completedCheckboxes / totalCheckboxes) * 100)
+}
+
+/** Rellena los campos nuevos en asignaturas guardadas con versiones anteriores y calcula progreso automático. */
+export function normalizeSubject(s: Subject): FullSubject {
+  const topics = (s.topics ?? []).map(normalizeTopic)
+  const norm: FullSubject = {
+    ...s,
+    topics,
+    stages: s.stages ?? [],
+    practice: s.practice ?? [],
+    quickNotes: s.quickNotes ?? [],
+    progress: s.progress ?? 0
+  }
+  norm.progress = subjectProgress(norm)
+  return norm
+}
 
 export const TOPIC_STATUS: Record<TopicStatus, { label: string; next: TopicStatus }> = {
   todo: { label: 'Pendiente', next: 'doing' },
@@ -30,18 +91,31 @@ export const TOPIC_STATUS: Record<TopicStatus, { label: string; next: TopicStatu
   done: { label: 'Estudiado', next: 'todo' }
 }
 
-/** Progreso 0-100: automático si hay temario, manual si no. */
-export function subjectProgress(s: FullSubject): number {
-  if (s.topics.length === 0) return s.progress
-  const sum = s.topics.reduce((a, t) => a + WEIGHT[t.status], 0)
-  return Math.round((sum / s.topics.length) * 100)
-}
+export function topicCounts(s: FullSubject): {
+  total: number
+  completed: number
+  inProgress: number
+  completedPhases: number
+  totalPhases: number
+} {
+  const total = s.topics.length
+  let completed = 0
+  let inProgress = 0
+  let completedPhases = 0
 
-export function topicCounts(s: FullSubject): { done: number; doing: number; total: number } {
+  for (const t of s.topics) {
+    const c = topicCompletedPhases(t)
+    completedPhases += c
+    if (c === 3) completed++
+    else if (c > 0) inProgress++
+  }
+
   return {
-    done: s.topics.filter((t) => t.status === 'done').length,
-    doing: s.topics.filter((t) => t.status === 'doing').length,
-    total: s.topics.length
+    total,
+    completed,
+    inProgress,
+    completedPhases,
+    totalPhases: total * 3
   }
 }
 

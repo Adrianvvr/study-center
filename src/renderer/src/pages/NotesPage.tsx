@@ -39,9 +39,9 @@ export default function NotesPage(): React.JSX.Element {
   }
 
   return (
-    <div className="flex h-full gap-4 pb-4">
+    <div className="flex h-full flex-col gap-4 pb-4 md:flex-row">
       {/* Lista */}
-      <section className="glass flex w-72 shrink-0 flex-col gap-3 p-4">
+      <section className="glass flex max-h-60 w-full shrink-0 flex-col gap-3 p-4 md:max-h-none md:w-56 lg:w-72">
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold">Notas</h1>
           <button
@@ -113,14 +113,14 @@ export default function NotesPage(): React.JSX.Element {
       </section>
 
       {/* Editor */}
-      <section className="glass flex min-w-0 flex-1 flex-col gap-3 p-5">
+      <section className="glass flex min-h-80 min-w-0 flex-1 flex-col gap-3 p-5">
         {!current ? (
           <div className="flex h-full items-center justify-center text-sm text-muted">
             Selecciona o crea una nota ✍️
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <input
                 value={current.title}
                 onChange={(e) => updateNote(current.id, { title: e.target.value })}

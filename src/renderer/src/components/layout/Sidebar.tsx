@@ -14,13 +14,13 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
 
   return (
     <aside
-      className={`glass m-3 mr-0 flex shrink-0 flex-col gap-2 p-3 transition-[width] duration-300 ${
-        compact ? 'w-[72px] items-center' : 'w-56'
+      className={`glass m-2 mr-0 flex shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:p-3 ${
+        compact ? 'w-[72px] items-center' : 'w-[72px] items-center lg:w-56 lg:items-stretch'
       }`}
     >
       <div className="mb-4 flex items-center gap-2 px-2 pt-2 text-accent-strong">
         <GraduationCap size={26} />
-        {!compact && <span className="text-lg font-semibold text-ink">Study Center</span>}
+        {!compact && <span className="hidden text-lg font-semibold text-ink lg:inline">Study Center</span>}
       </div>
 
       <nav className="flex flex-col gap-1" aria-label="Navegación principal">
@@ -44,7 +44,7 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
                 />
               )}
               <Icon size={20} className="relative" />
-              {!compact && <span className="relative">{label}</span>}
+              {!compact && <span className="relative hidden lg:inline">{label}</span>}
             </button>
           )
         })}
@@ -56,7 +56,7 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
         className="mt-auto flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted transition-colors hover:text-ink"
       >
         <Keyboard size={20} />
-        {!compact && <span>Atajos</span>}
+        {!compact && <span className="hidden lg:inline">Atajos</span>}
       </button>
     </aside>
   )

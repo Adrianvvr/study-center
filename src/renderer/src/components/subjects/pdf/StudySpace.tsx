@@ -1,0 +1,386 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import {
+  BookOpen,
+  FileText,
+  MoreVertical,
+  PanelLeftOpen,
+  Pencil,
+  Trash2,
+  Upload
+} from 'lucide-react'
+import type { PdfDocMeta } from '../../../../../shared/types'
+import { addDocByPath, deleteDoc, listDocs, updateDoc } from '../../../lib/pdfStore'
+
+// pdf.js es pesado: solo se descarga al abrir un documento
+const PdfViewer = lazy(() => import('./PdfViewer'))
+
+const lastKey = (subjectId: string): string => `study-center:pdf-active:${subjectId}`
+
+const fmtSize = (b: number): string =>
+  b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
+
+/**
+ * Espacio de estudio de una asignatura: barra lateral de documentos (plegable) a la
+ * izquierda y visor a pantalla amplia a la derecha. Modo pantalla completa opcional.
+ */
+export default function StudySpace({ subjectId }: { subjectId: string }): React.JSX.Element {
+  const [docs, setDocs] = useState<PdfDocMeta[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1000)
+  const [expanded, setExpanded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameValue, setRenameValue] = useState('')
+
+  const select = useCallback(
+    (id: string | null): void => {
+      setActiveId(id)
+      if (id) localStorage.setItem(lastKey(subjectId), id)
+      else localStorage.removeItem(lastKey(subjectId))
+    },
+    [subjectId]
+  )
+
+  const refresh = useCallback(async (): Promise<PdfDocMeta[]> => {
+    const list = await listDocs(subjectId)
+    setDocs(list)
+    return list
+  }, [subjectId])
+
+  // Cargar la lista y reabrir el último documento que se estaba leyendo
+  useEffect(() => {
+    let cancelled = false
+    listDocs(subjectId)
+      .then((list) => {
+        if (cancelled) return
+        setDocs(list)
+        const last = localStorage.getItem(lastKey(subjectId))
+        setActiveId(list.some((d) => d.id === last) ? last : null)
+      })
+      .catch(() => !cancelled && setError('No se pudo acceder al almacenamiento local.'))
+    return () => {
+      cancelled = true
+    }
+  }, [subjectId])
+
+  // Esc sale de pantalla completa
+  useEffect(() => {
+    if (!expanded) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !(e.target as HTMLElement)?.matches('textarea,input')) {
+        setExpanded(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [expanded])
+
+  /** Añade PDFs por ruta: no se copian, siguen en su ubicación original. */
+  const addPaths = async (
+    infos: { path: string; name: string; size: number }[]
+  ): Promise<void> => {
+    if (!infos.length) return
+    setBusy(true)
+    setError(null)
+    let newest: string | null = null
+    try {
+      const { countPages } = await import('../../../lib/pdfjs')
+      const known = new Set(docs.map((d) => d.path))
+      for (const info of infos) {
+        if (!info.name.toLowerCase().endsWith('.pdf')) {
+          setError(`«${info.name}» no es un PDF.`)
+          continue
+        }
+        if (known.has(info.path)) {
+          setError(`«${info.name}» ya está en la lista.`)
+          continue
+        }
+        try {
+          const bytes = await window.api.pdf.read(info.path)
+          if (!bytes) throw new Error('missing')
+          const pages = await countPages(new Blob([bytes as BlobPart]))
+          newest = (await addDocByPath(subjectId, info, pages)).id
+          known.add(info.path)
+        } catch {
+          setError(`«${info.name}» no se pudo leer: ¿está dañado o protegido?`)
+        }
+      }
+      await refresh()
+      if (newest) select(newest)
+    } catch {
+      setError('No se pudo registrar el archivo.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pick = async (): Promise<void> => addPaths(await window.api.pdf.pick())
+
+  const dropFiles = (files: FileList): Promise<void> =>
+    addPaths(
+      Array.from(files)
+        .map((f) => ({ path: window.api.pdf.pathOf(f), name: f.name, size: f.size }))
+        .filter((i) => i.path)
+    )
+
+  const remove = async (d: PdfDocMeta): Promise<void> => {
+    setMenuId(null)
+    if (!confirm(`¿Eliminar «${d.name}» y todas sus anotaciones?`)) return
+    if (activeId === d.id) select(null)
+    await deleteDoc(d.id)
+    await refresh()
+  }
+
+  const startRename = (d: PdfDocMeta): void => {
+    setMenuId(null)
+    setRenamingId(d.id)
+    setRenameValue(d.name)
+  }
+  const commitRename = async (): Promise<void> => {
+    const id = renamingId
+    const name = renameValue.trim()
+    setRenamingId(null)
+    if (!id || !name) return
+    await updateDoc(id, { name })
+    await refresh()
+  }
+
+  const savePages = useCallback(
+    (id: string, pages: number): void => {
+      const d = docs.find((x) => x.id === id)
+      if (!d || d.pages === pages) return
+      setDocs((l) => l.map((x) => (x.id === id ? { ...x, pages } : x)))
+      void updateDoc(id, { pages })
+    },
+    [docs]
+  )
+
+  const active = docs.find((d) => d.id === activeId)
+
+  const onDragEnter = (e: React.DragEvent): void => {
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault()
+      setDragging(true)
+    }
+  }
+
+  return (
+    <div className={expanded ? 'fixed inset-0 z-50 bg-bg p-3' : 'relative'}>
+      <div
+        onDragEnter={onDragEnter}
+        onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false)
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          void dropFiles(e.dataTransfer.files)
+        }}
+        className={`glass relative flex overflow-hidden ${
+          expanded ? 'h-full' : 'h-[82vh] min-h-[34rem]'
+        }`}
+      >
+        {/* ── Barra lateral de documentos ─────────────────────────────── */}
+        <aside
+          inert={!sidebarOpen}
+          aria-hidden={!sidebarOpen}
+          style={{ width: sidebarOpen ? 288 : 0 }}
+          className="shrink-0 overflow-hidden border-r border-line/60 bg-surface-strong/40 transition-[width] duration-200"
+        >
+          <div className="flex h-full w-72 flex-col">
+            <div className="space-y-3 p-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold">Documentos</h2>
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent-strong">
+                  {docs.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void pick()}
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-bg shadow-sm transition hover:opacity-90 disabled:opacity-50"
+              >
+                <Upload size={16} /> {busy ? 'Añadiendo…' : 'Añadir documento'}
+              </button>
+              {error && <p className="text-xs text-red-400">{error}</p>}
+            </div>
+
+            <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+              {docs.length === 0 && (
+                <li className="mx-2 rounded-xl border border-dashed border-line p-5 text-center text-xs text-muted">
+                  Sin documentos todavía.
+                  <br />
+                  Pulsa el botón o arrastra aquí tus PDFs.
+                </li>
+              )}
+              {docs.map((d) => {
+                const isActive = d.id === activeId
+                return (
+                  <li key={d.id} className="relative">
+                    {renamingId === d.id ? (
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={() => void commitRename()}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                          if (e.key === 'Escape') setRenamingId(null)
+                        }}
+                        aria-label="Nuevo nombre del documento"
+                        className="w-full rounded-xl border border-accent bg-surface-strong px-3 py-2.5 text-sm outline-none"
+                      />
+                    ) : (
+                      <div
+                        className={`group flex items-center rounded-xl border-l-4 transition ${
+                          isActive
+                            ? 'border-accent bg-accent-soft'
+                            : 'border-transparent hover:bg-accent-soft/50'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => select(d.id)}
+                          aria-current={isActive ? 'true' : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 text-left"
+                        >
+                          <FileText
+                            size={18}
+                            className={`shrink-0 ${isActive ? 'text-accent-strong' : 'text-muted'}`}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}
+                              title={d.name}
+                            >
+                              {d.name}
+                            </span>
+                            <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
+                          </span>
+                          {d.pages !== undefined && (
+                            <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-accent-strong">
+                              {d.pages} pág.
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMenuId(menuId === d.id ? null : d.id)}
+                          aria-label={`Opciones de ${d.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuId === d.id}
+                          className="mr-1 rounded-lg p-1.5 text-muted transition hover:bg-surface hover:text-ink"
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      </div>
+                    )}
+
+                    {menuId === d.id && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
+                        <div
+                          role="menu"
+                          className="absolute top-full right-1 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
+                        >
+                          <button
+                            role="menuitem"
+                            type="button"
+                            onClick={() => startRename(d)}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                          >
+                            <Pencil size={13} /> Renombrar
+                          </button>
+                          <button
+                            role="menuitem"
+                            type="button"
+                            onClick={() => void remove(d)}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
+                          >
+                            <Trash2 size={13} /> Eliminar
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </aside>
+
+        {/* ── Área central de estudio ─────────────────────────────────── */}
+        <main className="min-w-0 flex-1">
+          {active ? (
+            <Suspense
+              fallback={
+                <div className="reader-bg flex h-full items-center justify-center text-sm text-muted">
+                  Abriendo visor…
+                </div>
+              }
+            >
+              <PdfViewer
+                key={active.id}
+                doc={active}
+                onPages={(n) => savePages(active.id, n)}
+                sidebarOpen={sidebarOpen}
+                onToggleSidebar={() => setSidebarOpen((o) => !o)}
+                expanded={expanded}
+                onToggleExpanded={() => setExpanded((x) => !x)}
+              />
+            </Suspense>
+          ) : (
+            <div className="reader-bg relative flex h-full items-center justify-center p-8">
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label="Mostrar documentos"
+                  className="absolute top-3 left-3 flex items-center gap-1 rounded-lg bg-surface px-2 py-1.5 text-xs text-muted hover:text-ink"
+                >
+                  <PanelLeftOpen size={16} />
+                </button>
+              )}
+              <div className="max-w-sm text-center">
+                <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong">
+                  <BookOpen size={30} />
+                </span>
+                <h3 className="text-lg font-semibold">
+                  Selecciona o sube un documento para empezar a estudiar
+                </h3>
+                <p className="mt-2 text-sm text-muted">
+                  Lee, subraya y anota tus PDFs sin distracciones. También puedes arrastrar los
+                  archivos aquí.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void pick()}
+                  disabled={busy}
+                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
+                >
+                  <Upload size={16} /> Subir documento
+                </button>
+              </div>
+            </div>
+          )}
+        </main>
+
+        {/* Indicador de arrastrar y soltar */}
+        {dragging && (
+          <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-bg/80 text-center backdrop-blur-sm">
+            <p className="flex items-center gap-2 text-base font-semibold text-accent-strong">
+              <Upload size={20} /> Suelta tus PDFs para subirlos
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

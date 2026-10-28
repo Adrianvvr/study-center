@@ -36,7 +36,7 @@ export default function HomePage({
     <div className="space-y-5">
       <h1 className="text-3xl font-semibold">
         {greeting()}
-        {name ? `, ${name}` : ''} 🌸
+        {name ? `, ${name}` : ''}
       </h1>
       <p className="text-muted">Hoy es un buen día para avanzar un poquito más.</p>
 

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { AlarmClockPlus, Check, GraduationCap, Pencil, Trash2 } from 'lucide-react'
 import type { Reminder } from '../../../../shared/types'
 import { useData } from '../../context/DataContext'
-import { addDays, daysLabel, daysLeft, localDateStr } from '../../lib/dates'
+import { addDays, daysLeft, formatFullDate, localDateStr } from '../../lib/dates'
 import { urgencyOf } from '../../lib/exams'
 import ReminderForm from './ReminderForm'
 
@@ -74,35 +74,47 @@ export default function ReminderItem({
       <div className="min-w-0 flex-1">
         <p className={`truncate text-sm ${r.done ? 'text-muted line-through' : ''}`}>
           {r.isExam && (
-            <GraduationCap size={13} className="mr-1 inline text-accent-strong" aria-label="Examen" />
+            <GraduationCap
+              size={13}
+              className="mr-1 inline text-accent-strong"
+              aria-label="Examen"
+            />
           )}
           {r.title}
         </p>
         {(d !== null || (showSubject && subject)) && (
-          <p className="flex items-center gap-1.5 truncate text-xs text-muted">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
             {showSubject && subject && (
               <>
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ background: subject.color }}
                 />
-                <span className="truncate">{subject.name}</span>
-                {d !== null && <span>·</span>}
+                <span className="truncate max-w-24">{subject.name}</span>
+                <span>·</span>
               </>
             )}
+            {r.date && <span>{formatFullDate(r.date)}</span>}
             {d !== null && (
               <span
-                className={
-                  urgency !== 'normal' || dueToday
-                    ? 'font-semibold text-accent-strong'
-                    : overdue
-                      ? 'italic'
-                      : ''
-                }
+                className={`rounded-md px-1.5 py-0.2 text-[10px] font-semibold ${
+                  urgency === 'critical'
+                    ? 'bg-red-500/15 text-red-500'
+                    : dueToday
+                      ? 'bg-accent text-bg'
+                      : overdue
+                        ? 'bg-line text-muted italic'
+                        : 'bg-accent-soft text-accent-strong'
+                }`}
               >
                 {urgency === 'critical' && '⚠ '}
-                {daysLabel(d)}
-                {overdue && ' · atrasado'}
+                {d > 1
+                  ? `faltan ${d} días`
+                  : d === 1
+                    ? 'mañana (1 día)'
+                    : d === 0
+                      ? 'hoy'
+                      : `hace ${-d} d (vencido)`}
               </span>
             )}
           </p>

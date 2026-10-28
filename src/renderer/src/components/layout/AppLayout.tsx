@@ -88,7 +88,7 @@ export default function AppLayout(): React.JSX.Element {
       {/* Velo para que el fondo no reste legibilidad */}
       <div className="pointer-events-none absolute inset-0 bg-bg/40" />
       {!focus && <Sidebar page={page} onNavigate={setPage} onHelp={() => setHelpOpen(true)} />}
-      <main className="relative flex-1 overflow-y-auto p-6">
+      <main className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
         {!focus && (
           <div className="mx-auto max-w-4xl">
             <ExamBanner />

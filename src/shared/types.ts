@@ -1,5 +1,68 @@
 /** Tipos compartidos entre main, preload y renderer. */
 
+/**
+ * Metadatos de un PDF de una asignatura. El archivo permanece en su ubicación original
+ * (`path`); los documentos antiguos sin `path` siguen leyéndose desde IndexedDB.
+ */
+export interface PdfDocMeta {
+  id: string
+  subjectId: string
+  name: string
+  /** Ruta absoluta del archivo en el equipo */
+  path?: string
+  size: number
+  /** Número de páginas (se calcula al subir; los documentos antiguos lo completan al abrirse) */
+  pages?: number
+  addedAt: string
+}
+
+/** Trazo libre. Coordenadas normalizadas 0-1 respecto al tamaño de la página. */
+export interface PdfStroke {
+  id: string
+  kind: 'stroke'
+  tool: 'pen' | 'highlighter'
+  color: string
+  /** Grosor relativo al ancho de la página */
+  width: number
+  points: [number, number][]
+}
+
+/** Nota de texto. Posición (esquina superior izquierda) normalizada 0-1. */
+export interface PdfText {
+  id: string
+  kind: 'text'
+  x: number
+  y: number
+  text: string
+  color: string
+  /** Tamaño de fuente relativo al ancho de la página */
+  size: number
+  /** Tamaño de la celda (relativo a la página). Sin definir = se ajusta al texto */
+  w?: number
+  h?: number
+  bold?: boolean
+  italic?: boolean
+  underline?: boolean
+}
+
+/** Foto pegada. Posición y ancho normalizados; `ratio` = alto / ancho en píxeles. */
+export interface PdfImage {
+  id: string
+  kind: 'image'
+  x: number
+  y: number
+  /** Ancho relativo al ancho de la página */
+  w: number
+  ratio: number
+  /** Data URL de la imagen */
+  src: string
+}
+
+export type PdfAnnotation = PdfStroke | PdfText | PdfImage
+
+/** Anotaciones de un documento, indexadas por número de página (1-based). */
+export type PdfAnnotations = Record<number, PdfAnnotation[]>
+
 export type StoreKey = 'settings' | 'notes' | 'subjects' | 'reminders' | 'sessions'
 
 export interface Settings {
@@ -26,15 +89,23 @@ export interface Settings {
   reminderAlerts?: boolean
 }
 
+/** Fases de estudio de un tema */
+export interface TopicPhases {
+  read: boolean // Leído
+  summary: boolean // Resumen
+  reviewed: boolean // Repasado
+}
+
 /** Estado de un tema del temario. */
 export type TopicStatus = 'todo' | 'doing' | 'done'
 
 export interface Topic {
   id: string
   title: string
-  status: TopicStatus
+  status?: TopicStatus
   /** Vueltas de repaso completadas */
-  reviews: number
+  reviews?: number
+  phases?: TopicPhases
 }
 
 export type StageKind = 'study' | 'review' | 'exams'
@@ -63,6 +134,14 @@ export interface PracticeAttempt {
   max: number
 }
 
+/** Nota rápida o recordatorio en texto plano vinculado a una asignatura */
+export interface QuickNote {
+  id: string
+  text: string
+  createdAt: string
+  done?: boolean
+}
+
 export interface Subject {
   id: string
   name: string
@@ -73,6 +152,7 @@ export interface Subject {
   topics?: Topic[]
   stages?: Stage[]
   practice?: PracticeAttempt[]
+  quickNotes?: QuickNote[]
 }
 
 export interface Note {
@@ -145,5 +225,12 @@ export const IPC = {
   storeRead: 'store:read',
   storeWrite: 'store:write',
   storePath: 'store:path',
-  audioList: 'audio:list'
+  audioList: 'audio:list',
+  pdfPick: 'pdf:pick',
+  pdfRead: 'pdf:read',
+  pdfStat: 'pdf:stat',
+  annLoad: 'pdf:ann-load',
+  annSave: 'pdf:ann-save',
+  annSaveSync: 'pdf:ann-save-sync',
+  annDelete: 'pdf:ann-delete'
 } as const

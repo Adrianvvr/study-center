@@ -1,8 +1,9 @@
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import type { Note, Reminder, StudySession, Subject } from '../../../shared/types'
 import { usePersistedState } from '../hooks/usePersistedState'
-import { normalizeSubject, type FullSubject } from '../lib/subjects'
+import { normalizeSubject, subjectProgress, type FullSubject } from '../lib/subjects'
+import { deleteDocsBySubject } from '../lib/pdfStore'
 
 type SubjectPatch = Partial<Omit<Subject, 'id'>>
 
@@ -33,6 +34,28 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
   const nts = usePersistedState('notes', [], 600) // autoguardado de notas
   const rem = usePersistedState('reminders', [])
   const ses = usePersistedState('sessions', [], 100) // guardado casi inmediato
+
+  // Unificación: las antiguas «notas rápidas» de cada asignatura pasan a ser notas normales
+  const migrated = useRef(false)
+  useEffect(() => {
+    if (migrated.current || !subj.ready || !nts.ready) return
+    migrated.current = true
+    const legacy = subj.value.flatMap((s) => (s.quickNotes ?? []).map((q) => ({ s, q })))
+    if (!legacy.length) return
+    nts.setValue((l) => [
+      ...legacy.map(({ s, q }) => ({
+        id: q.id,
+        subjectId: s.id,
+        title: q.text.split('\n')[0].slice(0, 60),
+        content: q.text,
+        createdAt: q.createdAt,
+        updatedAt: q.createdAt
+      })),
+      ...l
+    ])
+    subj.setValue((l) => l.map((s) => (s.quickNotes?.length ? { ...s, quickNotes: [] } : s)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subj.ready, nts.ready])
 
   const value = useMemo<DataCtx>(() => {
     const addSubject: DataCtx['addSubject'] = (name, color) => {
@@ -70,11 +93,17 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
           l.map((s) => {
             if (s.id !== id) return s
             const p = typeof patch === 'function' ? patch(normalizeSubject(s)) : patch
-            return { ...s, ...p }
+            const updated = { ...s, ...p }
+            if ('topics' in p) {
+              updated.progress = subjectProgress(updated)
+            }
+            return updated
           })
         ),
       deleteSubject: (id) => {
         subj.setValue((l) => l.filter((s) => s.id !== id))
+        // Los PDFs y sus anotaciones (IndexedDB) se eliminan con la asignatura
+        void deleteDocsBySubject(id).catch(() => undefined)
         // Las notas no se pierden: quedan sin asignatura
         nts.setValue((l) => l.map((n) => (n.subjectId === id ? { ...n, subjectId: null } : n)))
         // El historial de estudio también se conserva

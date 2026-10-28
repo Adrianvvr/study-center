@@ -57,9 +57,7 @@ export default function SettingsPage(): React.JSX.Element {
           {THEMES.map((t) => (
             <button
               key={t.id}
-              onClick={() =>
-                update({ themeId: t.id, wallpaper: null, wallpaperId: null })
-              }
+              onClick={() => update({ themeId: t.id, wallpaper: null, wallpaperId: null })}
               className={`overflow-hidden rounded-xl border text-left transition hover:scale-[1.03] ${
                 settings.themeId === t.id ? 'border-accent ring-2 ring-accent' : 'border-line'
               }`}
