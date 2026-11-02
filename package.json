@@ -1,5 +1,5 @@
 {
-  "name": "Study Center",
+  "name": "study-center",
   "version": "1.0.0",
   "description": "An Electron application with React and TypeScript",
   "main": "./out/main/index.js",
@@ -27,9 +27,7 @@
     "framer-motion": "^14.3.0",
     "lowdb": "^7.0.1",
     "lucide-react": "^1.59.0",
-    "pdfjs-dist": "^6.4.299",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "pdfjs-dist": "^6.4.299"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",

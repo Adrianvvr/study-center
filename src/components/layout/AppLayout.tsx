@@ -1,0 +1,196 @@
+import { lazy, Suspense, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import Sidebar from './Sidebar'
+import RemindersWidget from '../reminders/RemindersWidget'
+import { useSettings } from '../../context/SettingsContext'
+import { NAV_ITEMS, type PageId } from '../../lib/nav'
+import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts'
+import { useExamAlerts } from '../../hooks/useExamAlerts'
+import ExamBanner from '../reminders/ExamBanner'
+import { usePomodoro } from '../../context/PomodoroContext'
+import ShortcutsModal from './ShortcutsModal'
+import HomePage from '../../pages/HomePage'
+import RewardOverlay from '../pomodoro/RewardOverlay'
+
+// El resto de páginas se cargan bajo demanda al visitarlas
+const AgendaPage = lazy(() => import('../../pages/AgendaPage'))
+const SettingsPage = lazy(() => import('../../pages/SettingsPage'))
+const NotesPage = lazy(() => import('../../pages/NotesPage'))
+const MotivationPage = lazy(() => import('../../pages/MotivationPage'))
+const PomodoroPage = lazy(() => import('../../pages/PomodoroPage'))
+const SubjectsPage = lazy(() => import('../../pages/SubjectsPage'))
+
+interface NotesNavTarget {
+  seq: number
+  noteId: string | null
+  subjectId: string | null
+}
+
+interface SubjectsNavTarget {
+  seq: number
+  subjectId: string | null
+}
+
+function renderPage(
+  page: PageId,
+  go: (p: PageId) => void,
+  notesNav: NotesNavTarget,
+  subjectsNav: SubjectsNavTarget,
+  openNotes: (opts?: { noteId?: string; subjectId?: string }) => void,
+  openSubject: (subjectId: string) => void
+): React.JSX.Element {
+  switch (page) {
+    case 'home':
+      return <HomePage onNavigate={go} onOpenSubject={openSubject} />
+    case 'agenda':
+      return <AgendaPage />
+    case 'settings':
+      return <SettingsPage />
+    case 'pomodoro':
+      return <PomodoroPage />
+    case 'subjects':
+      return (
+        <SubjectsPage
+          key={subjectsNav.seq}
+          initialSubjectId={subjectsNav.subjectId}
+          onOpenNotes={openNotes}
+        />
+      )
+    case 'notes':
+      return (
+        <NotesPage
+          key={notesNav.seq}
+          initialNoteId={notesNav.noteId}
+          initialSubjectFilter={notesNav.subjectId}
+        />
+      )
+    case 'motivation':
+      return <MotivationPage />
+  }
+}
+
+export default function AppLayout(): React.JSX.Element {
+  const [page, setPage] = useState<PageId>('home')
+  const [notesNav, setNotesNav] = useState<NotesNavTarget>({
+    seq: 0,
+    noteId: null,
+    subjectId: null
+  })
+  const [subjectsNav, setSubjectsNav] = useState<SubjectsNavTarget>({
+    seq: 0,
+    subjectId: null
+  })
+  const [helpOpen, setHelpOpen] = useState(false)
+  const { settings, update, toggleTheme } = useSettings()
+  const pomo = usePomodoro()
+  const layout = settings.layout
+  const focus = layout === 'focus'
+  const layoutBeforeFocus = useRef<typeof layout>('default')
+
+  const setFocus = (on: boolean): void => {
+    if (on) {
+      if (!focus) layoutBeforeFocus.current = layout
+      update({ layout: 'focus' })
+    } else {
+      update({
+        layout: layoutBeforeFocus.current === 'focus' ? 'default' : layoutBeforeFocus.current
+      })
+    }
+  }
+
+  useExamAlerts()
+
+  const openNotes = (opts?: { noteId?: string; subjectId?: string }): void => {
+    setNotesNav((prev) => ({
+      seq: prev.seq + 1,
+      noteId: opts?.noteId ?? null,
+      subjectId: opts?.subjectId ?? null
+    }))
+    setPage('notes')
+  }
+
+  const openSubject = (subjectId: string): void => {
+    setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId }))
+    setPage('subjects')
+  }
+
+  const navigate = (nextPage: PageId): void => {
+    if (nextPage === 'notes') {
+      setNotesNav((prev) => ({ seq: prev.seq + 1, noteId: null, subjectId: null }))
+    } else if (nextPage === 'subjects') {
+      setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId: null }))
+    }
+    setPage(nextPage)
+  }
+
+  useGlobalShortcuts({
+    togglePomodoro: () => (pomo.running ? pomo.pause() : pomo.start()),
+    resetPomodoro: pomo.reset,
+    skipPomodoro: pomo.skip,
+    goToPage: (i) => NAV_ITEMS[i] && navigate(NAV_ITEMS[i].id),
+    toggleFocus: () => setFocus(!focus),
+    toggleTheme,
+    toggleHelp: () => setHelpOpen((o) => !o),
+    escape: () => {
+      if (helpOpen) {
+        setHelpOpen(false)
+        return true
+      }
+      if (pomo.rewardVisible) {
+        pomo.dismissReward()
+        return true
+      }
+      if (focus) {
+        setFocus(false)
+        return true
+      }
+      return false
+    }
+  })
+
+  return (
+    <div className="relative flex h-full">
+      {/* Velo para que el fondo no reste legibilidad */}
+      <div className="pointer-events-none absolute inset-0 bg-bg/40" />
+      {!focus && <Sidebar page={page} onNavigate={navigate} onHelp={() => setHelpOpen(true)} />}
+      <main className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
+        {!focus && (
+          <div className={`mx-auto ${page === 'agenda' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+            <ExamBanner onOpenAgenda={() => navigate('agenda')} />
+          </div>
+        )}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={page}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2 }}
+            className={`mx-auto h-full ${page === 'agenda' ? 'max-w-7xl' : 'max-w-4xl'}`}
+          >
+            <Suspense
+              fallback={
+                <div className="flex h-40 items-center justify-center text-xs text-muted">
+                  Cargando…
+                </div>
+              }
+            >
+              {renderPage(page, navigate, notesNav, subjectsNav, openNotes, openSubject)}
+            </Suspense>
+          </motion.div>
+        </AnimatePresence>
+        {focus && (
+          <button
+            onClick={() => setFocus(false)}
+            className="fixed top-4 left-4 rounded-full bg-accent-soft px-3 py-1 text-xs text-accent-strong"
+          >
+            Salir de concentración (Esc)
+          </button>
+        )}
+      </main>
+      {!focus && <RemindersWidget />}
+      <RewardOverlay />
+      <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+    </div>
+  )
+}

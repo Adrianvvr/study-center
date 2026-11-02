@@ -63,7 +63,24 @@ export type PdfAnnotation = PdfStroke | PdfText | PdfImage
 /** Anotaciones de un documento, indexadas por número de página (1-based). */
 export type PdfAnnotations = Record<number, PdfAnnotation[]>
 
-export type StoreKey = 'settings' | 'notes' | 'subjects' | 'reminders' | 'sessions'
+export type StoreKey = 'settings' | 'notes' | 'subjects' | 'reminders' | 'sessions' | 'agenda'
+
+export interface AgendaTask {
+  id: string
+  text: string
+  done: boolean
+}
+
+export interface AgendaDay {
+  /** Texto libre planificado para este día */
+  text: string
+  /** Objetivos o tareas rápidas del día */
+  tasks?: AgendaTask[]
+  updatedAt?: string
+}
+
+/** Entradas de la agenda indexadas por fecha local 'YYYY-MM-DD'. */
+export type AgendaData = Record<string, AgendaDay>
 
 export interface Settings {
   /** Nombre del usuario (login sin contraseña). Vacío/undefined = aún sin entrar */
@@ -159,8 +176,12 @@ export interface Note {
   id: string
   subjectId: string | null
   title: string
-  /** Contenido Markdown */
+  /** Contenido en texto plano (usado para búsquedas, vistas previas y respaldo) */
   content: string
+  /** Formato enriquecido visual ligero (negrita, cursiva, subrayado, subtítulos, listas) */
+  contentHtml?: string
+  /** Si está fijada en la parte superior del listado */
+  pinned?: boolean
   createdAt: string
   updatedAt: string
 }
@@ -170,6 +191,8 @@ export interface Reminder {
   title: string
   /** ISO date; si isExam es true, fecha del examen */
   date: string | null
+  /** Hora opcional HH:MM (p. ej. '09:30') */
+  time?: string | null
   isExam: boolean
   done: boolean
   /** Asignatura vinculada (opcional) */
@@ -194,6 +217,7 @@ export interface StoreSchema {
   subjects: Subject[]
   reminders: Reminder[]
   sessions: StudySession[]
+  agenda: AgendaData
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -218,12 +242,14 @@ export const DEFAULTS: StoreSchema = {
   notes: [],
   subjects: [],
   reminders: [],
-  sessions: []
+  sessions: [],
+  agenda: {}
 }
 
 export const IPC = {
   storeRead: 'store:read',
   storeWrite: 'store:write',
+  storeWriteSync: 'store:write-sync',
   storePath: 'store:path',
   audioList: 'audio:list',
   pdfPick: 'pdf:pick',
