@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   FileText,
@@ -117,7 +117,7 @@ export default function StudySpace({
         try {
           const bytes = await window.api.pdf.read(info.path)
           if (!bytes) throw new Error('missing')
-          const pages = await countPages(new Blob([bytes as BlobPart]))
+          const pages = await countPages(bytes)
           newest = (await addDocByPath(subjectId, info, pages)).id
           known.add(info.path)
         } catch {
@@ -169,17 +169,27 @@ export default function StudySpace({
     await refresh()
   }
 
-  const savePages = useCallback(
-    (id: string, pages: number): void => {
-      const d = docs.find((x) => x.id === id)
-      if (!d || d.pages === pages) return
-      setDocs((l) => l.map((x) => (x.id === id ? { ...x, pages } : x)))
+  const savePages = useCallback((id: string, pages: number): void => {
+    setDocs((prev) => {
+      const target = prev.find((x) => x.id === id)
+      if (!target || target.pages === pages) return prev
       void updateDoc(id, { pages })
-    },
-    [docs]
-  )
+      return prev.map((x) => (x.id === id ? { ...x, pages } : x))
+    })
+  }, [])
 
-  const active = docs.find((d) => d.id === activeId)
+  const filteredDocs = useMemo(() => {
+    const q = docQuery.trim().toLowerCase()
+    return q ? docs.filter((d) => d.name.toLowerCase().includes(q)) : docs
+  }, [docs, docQuery])
+
+  const active = useMemo(() => docs.find((d) => d.id === activeId), [docs, activeId])
+  const handleActivePages = useCallback(
+    (n: number) => {
+      if (activeId) savePages(activeId, n)
+    },
+    [activeId, savePages]
+  )
 
   const onDragEnter = (e: React.DragEvent): void => {
     if (e.dataTransfer.types.includes('Files')) {
@@ -263,105 +273,100 @@ export default function StudySpace({
                   Pulsa el botón o arrastra aquí tus PDFs.
                 </li>
               )}
-              {docs
-                .filter(
-                  (d) =>
-                    !docQuery.trim() || d.name.toLowerCase().includes(docQuery.trim().toLowerCase())
-                )
-                .map((d) => {
-                  const isActive = d.id === activeId
-                  return (
-                    <li key={d.id} className="relative">
-                      {renamingId === d.id ? (
-                        <input
-                          autoFocus
-                          value={renameValue}
-                          onChange={(e) => setRenameValue(e.target.value)}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onBlur={() => void commitRename()}
-                          onKeyDown={(e) => {
-                            e.stopPropagation()
-                            if (e.key === 'Enter') e.currentTarget.blur()
-                            if (e.key === 'Escape') setRenamingId(null)
-                          }}
-                          aria-label="Nuevo nombre del documento"
-                          className="w-full rounded-xl border border-accent bg-surface-strong px-3 py-2.5 text-sm outline-none"
-                        />
-                      ) : (
+              {filteredDocs.map((d) => {
+                const isActive = d.id === activeId
+                return (
+                  <li key={d.id} className="relative">
+                    {renamingId === d.id ? (
+                      <input
+                        autoFocus
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={() => void commitRename()}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                          if (e.key === 'Escape') setRenamingId(null)
+                        }}
+                        aria-label="Nuevo nombre del documento"
+                        className="w-full rounded-xl border border-accent bg-surface-strong px-3 py-2.5 text-sm outline-none"
+                      />
+                    ) : (
+                      <div
+                        className={`group flex items-center rounded-xl border-l-4 transition ${
+                          isActive
+                            ? 'border-accent bg-accent-soft'
+                            : 'border-transparent hover:bg-accent-soft/50'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => select(d.id)}
+                          aria-current={isActive ? 'true' : undefined}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 text-left"
+                        >
+                          <FileText
+                            size={18}
+                            className={`shrink-0 ${isActive ? 'text-accent-strong' : 'text-muted'}`}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block truncate text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}
+                              title={d.name}
+                            >
+                              {d.name}
+                            </span>
+                            <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
+                          </span>
+                          {d.pages !== undefined && (
+                            <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-accent-strong">
+                              {d.pages} pág.
+                            </span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMenuId(menuId === d.id ? null : d.id)}
+                          aria-label={`Opciones de ${d.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuId === d.id}
+                          className="mr-1 rounded-lg p-1.5 text-muted transition hover:bg-surface hover:text-ink"
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      </div>
+                    )}
+
+                    {menuId === d.id && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
                         <div
-                          className={`group flex items-center rounded-xl border-l-4 transition ${
-                            isActive
-                              ? 'border-accent bg-accent-soft'
-                              : 'border-transparent hover:bg-accent-soft/50'
-                          }`}
+                          role="menu"
+                          className="absolute top-full right-1 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
                         >
                           <button
+                            role="menuitem"
                             type="button"
-                            onClick={() => select(d.id)}
-                            aria-current={isActive ? 'true' : undefined}
-                            className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 text-left"
+                            onClick={() => startRename(d)}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
                           >
-                            <FileText
-                              size={18}
-                              className={`shrink-0 ${isActive ? 'text-accent-strong' : 'text-muted'}`}
-                            />
-                            <span className="min-w-0 flex-1">
-                              <span
-                                className={`block truncate text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}
-                                title={d.name}
-                              >
-                                {d.name}
-                              </span>
-                              <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
-                            </span>
-                            {d.pages !== undefined && (
-                              <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-accent-strong">
-                                {d.pages} pág.
-                              </span>
-                            )}
+                            <Pencil size={13} /> Renombrar
                           </button>
                           <button
+                            role="menuitem"
                             type="button"
-                            onClick={() => setMenuId(menuId === d.id ? null : d.id)}
-                            aria-label={`Opciones de ${d.name}`}
-                            aria-haspopup="menu"
-                            aria-expanded={menuId === d.id}
-                            className="mr-1 rounded-lg p-1.5 text-muted transition hover:bg-surface hover:text-ink"
+                            onClick={() => void remove(d)}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
                           >
-                            <MoreVertical size={15} />
+                            <Trash2 size={13} /> Eliminar
                           </button>
                         </div>
-                      )}
-
-                      {menuId === d.id && (
-                        <>
-                          <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
-                          <div
-                            role="menu"
-                            className="absolute top-full right-1 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
-                          >
-                            <button
-                              role="menuitem"
-                              type="button"
-                              onClick={() => startRename(d)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
-                            >
-                              <Pencil size={13} /> Renombrar
-                            </button>
-                            <button
-                              role="menuitem"
-                              type="button"
-                              onClick={() => void remove(d)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
-                            >
-                              <Trash2 size={13} /> Eliminar
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </li>
-                  )
-                })}
+                      </>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         </aside>
@@ -379,7 +384,7 @@ export default function StudySpace({
               <PdfViewer
                 key={active.id}
                 doc={active}
-                onPages={(n) => savePages(active.id, n)}
+                onPages={handleActivePages}
                 sidebarOpen={sidebarOpen}
                 onToggleSidebar={() => setSidebarOpen((o) => !o)}
                 expanded={expanded}

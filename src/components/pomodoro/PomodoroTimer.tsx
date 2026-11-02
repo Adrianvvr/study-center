@@ -79,7 +79,9 @@ export default function PomodoroTimer(): React.JSX.Element {
             strokeLinecap="round"
             strokeDasharray={C}
             strokeDashoffset={C * (1 - progress)}
-            style={{ transition: 'stroke-dashoffset 0.3s linear' }}
+            style={{
+              transition: running ? 'stroke-dashoffset 1s linear' : 'stroke-dashoffset 0.3s ease'
+            }}
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">

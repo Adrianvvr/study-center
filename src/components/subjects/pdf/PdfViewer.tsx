@@ -210,6 +210,7 @@ const PdfPageItem = memo(function PdfPageItem({
     if (!canvas) return
     let cancelled = false
     let task: RenderTask | undefined
+    let activePage: Awaited<ReturnType<PDFDocumentProxy['getPage']>> | null = null
 
     ;(async () => {
       const dpr = window.devicePixelRatio || 1
@@ -226,7 +227,11 @@ const PdfPageItem = memo(function PdfPageItem({
         return
       }
       const page = await pdf.getPage(Math.min(Math.max(1, spec.pdfPage), pdf.numPages))
-      if (cancelled) return
+      activePage = page
+      if (cancelled) {
+        page.cleanup()
+        return
+      }
       const vp1 = page.getViewport({ scale: 1 })
       if (vp1.width !== baseSize.w || vp1.height !== baseSize.h) {
         setMeasuredSize({ w: vp1.width, h: vp1.height })
@@ -245,6 +250,9 @@ const PdfPageItem = memo(function PdfPageItem({
     return () => {
       cancelled = true
       task?.cancel()
+      activePage?.cleanup()
+      canvas.width = 0
+      canvas.height = 0
     }
   }, [near, pdf, spec, renderScale, defaultSize.w, defaultSize.h, baseSize.w, baseSize.h])
 
@@ -265,18 +273,22 @@ const PdfPageItem = memo(function PdfPageItem({
       className="relative mx-auto shrink-0 bg-white shadow-xl ring-1 ring-black/10"
       style={{ width: cssW, height: cssH }}
     >
-      <canvas ref={canvasRef} style={{ width: cssW, height: cssH }} className="block" />
-      <AnnotationLayer
-        width={cssW}
-        height={cssH}
-        items={items}
-        tool={tool}
-        color={color}
-        size={size}
-        baseWidth={baseSize.w}
-        onChange={handleChange}
-        readOnly={readOnly}
-      />
+      {near && (
+        <>
+          <canvas ref={canvasRef} style={{ width: cssW, height: cssH }} className="block" />
+          <AnnotationLayer
+            width={cssW}
+            height={cssH}
+            items={items}
+            tool={tool}
+            color={color}
+            size={size}
+            baseWidth={baseSize.w}
+            onChange={handleChange}
+            readOnly={readOnly}
+          />
+        </>
+      )}
     </div>
   )
 })
@@ -333,6 +345,7 @@ export default function PdfViewer({
   const [loaded, setLoaded] = useState(false)
   const [status, setStatus] = useState<SaveStatus>('idle')
   const dirty = useRef(false)
+  const isTransientRef = useRef(false)
   const onPagesRef = useRef(onPages)
   const docRef = useRef(doc)
   useEffect(() => {
@@ -345,6 +358,7 @@ export default function PdfViewer({
   useEffect(() => {
     let cancelled = false
     let task: PDFDocumentLoadingTask | null = null
+    let loadedDoc: PDFDocumentProxy | null = null
     ;(async () => {
       try {
         const [raw, saved] = await Promise.all([
@@ -358,14 +372,26 @@ export default function PdfViewer({
               ? `No se encontró el archivo en:\n${docPath}\n¿Se movió o se eliminó? Vuelve a añadirlo desde su nueva ubicación.`
               : 'No se encontró el archivo en el almacenamiento local.'
           )
-        // pdf.js transfiere (vacía) el buffer: se le pasa siempre una copia nueva
-        const data = new Uint8Array(raw)
+        // pdf.js transfiere (vacía) el ArrayBuffer subyacente
+        const data =
+          raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
+            ? raw
+            : new Uint8Array(raw)
         task = pdfjs.getDocument({ data })
         const loadedPdf = await task.promise
-        if (cancelled) return
+        loadedDoc = loadedPdf
+        if (cancelled) {
+          void loadedPdf.cleanup()
+          return
+        }
         const firstPage = await loadedPdf.getPage(1)
-        if (cancelled) return
+        if (cancelled) {
+          firstPage.cleanup()
+          void loadedPdf.cleanup()
+          return
+        }
         const vp1 = firstPage.getViewport({ scale: 1 })
+        firstPage.cleanup()
         setDefaultSize({ w: vp1.width, h: vp1.height })
 
         const initial = buildInitialState(loadedPdf.numPages, saved)
@@ -408,6 +434,7 @@ export default function PdfViewer({
     })()
     return () => {
       cancelled = true
+      void loadedDoc?.cleanup()
       void task?.destroy()
     }
   }, [doc.id])
@@ -470,7 +497,10 @@ export default function PdfViewer({
   useEffect(() => {
     if (!loaded) return
     onPagesRef.current(docState.pages.length)
-    if (!dirty.current) return
+  }, [docState.pages.length, loaded])
+
+  useEffect(() => {
+    if (!loaded || !dirty.current || isTransientRef.current) return
     const t = setTimeout(flush, 350)
     return () => clearTimeout(t)
   }, [docState, loaded, flush])
@@ -504,7 +534,8 @@ export default function PdfViewer({
   const applyDocState = useCallback(
     (updater: (prev: DocState) => DocState, opts?: { transient?: boolean }): void => {
       dirty.current = true
-      setStatus('saving')
+      isTransientRef.current = Boolean(opts?.transient)
+      setStatus((cur) => (cur === 'saving' ? cur : 'saving'))
       const prev = docStateRef.current
       const next = updater(prev)
       if (opts?.transient) {

@@ -56,11 +56,35 @@ body {
   background-image: var(--wallpaper);
   background-size: cover;
   background-position: center;
-  background-attachment: fixed;
   transition:
     background-color 0.4s,
     color 0.4s;
   overflow: hidden;
+}
+
+@keyframes bell-wiggle {
+  0%,
+  28.5%,
+  100% {
+    transform: rotate(0deg);
+  }
+  5.7% {
+    transform: rotate(-18deg);
+  }
+  11.4% {
+    transform: rotate(18deg);
+  }
+  17.1% {
+    transform: rotate(-12deg);
+  }
+  22.8% {
+    transform: rotate(12deg);
+  }
+}
+
+.animate-bell-wiggle {
+  display: inline-flex;
+  animation: bell-wiggle 4.2s ease-in-out infinite;
 }
 
 /* Cristal reutilizable */

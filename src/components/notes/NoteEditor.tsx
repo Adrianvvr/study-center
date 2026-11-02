@@ -76,6 +76,12 @@ export default function NoteEditor({
   const editorRef = useRef<HTMLDivElement>(null)
   const loadedNoteIdRef = useRef<string | null>(null)
   const lastHtmlRef = useRef<string>('')
+  const bodyDirtyRef = useRef(false)
+  const bodyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const onUpdateRef = useRef(onUpdate)
+  useEffect(() => {
+    onUpdateRef.current = onUpdate
+  }, [onUpdate])
   const [formats, setFormats] = useState<FormatState>(EMPTY_FORMATS)
 
   const syncActiveFormats = useCallback(() => {
@@ -151,7 +157,14 @@ export default function NoteEditor({
     return () => document.removeEventListener('selectionchange', syncActiveFormats)
   }, [syncActiveFormats])
 
-  const emitBodyChange = useCallback(() => {
+  const flushBodyChange = useCallback(() => {
+    if (bodyTimerRef.current !== null) {
+      clearTimeout(bodyTimerRef.current)
+      bodyTimerRef.current = null
+    }
+    if (!bodyDirtyRef.current) return
+    bodyDirtyRef.current = false
+
     const el = editorRef.current
     if (!el) return
 
@@ -163,9 +176,26 @@ export default function NoteEditor({
 
     const cleanHtml = sanitizeNoteHtml(el.innerHTML)
     const plainText = extractPlainText(el)
+    if (cleanHtml === lastHtmlRef.current) return
     lastHtmlRef.current = cleanHtml
-    onUpdate({ content: plainText, contentHtml: cleanHtml })
-  }, [onUpdate])
+    onUpdateRef.current({ content: plainText, contentHtml: cleanHtml })
+  }, [])
+
+  const scheduleBodyChange = useCallback(() => {
+    bodyDirtyRef.current = true
+    if (bodyTimerRef.current !== null) clearTimeout(bodyTimerRef.current)
+    bodyTimerRef.current = setTimeout(flushBodyChange, 120)
+  }, [flushBodyChange])
+
+  useEffect(() => {
+    window.addEventListener('pagehide', flushBodyChange)
+    window.addEventListener('beforeunload', flushBodyChange)
+    return () => {
+      window.removeEventListener('pagehide', flushBodyChange)
+      window.removeEventListener('beforeunload', flushBodyChange)
+      flushBodyChange()
+    }
+  }, [flushBodyChange])
 
   const runFormat = (action: () => void): void => {
     const el = editorRef.current
@@ -177,7 +207,8 @@ export default function NoteEditor({
     }
     action()
     syncActiveFormats()
-    emitBodyChange()
+    bodyDirtyRef.current = true
+    flushBodyChange()
   }
 
   const toggleHeading = (): void => {
@@ -210,7 +241,7 @@ export default function NoteEditor({
       } else if (!e.shiftKey) {
         document.execCommand('insertText', false, '    ')
       }
-      emitBodyChange()
+      scheduleBodyChange()
     }
   }
 
@@ -379,7 +410,8 @@ export default function NoteEditor({
         aria-label="Contenido de la nota"
         spellCheck
         data-placeholder="Escribe aquí tus apuntes, ideas o recordatorios…"
-        onInput={emitBodyChange}
+        onInput={scheduleBodyChange}
+        onBlur={flushBodyChange}
         onPaste={handlePaste}
         onKeyDown={handleKeyDown}
         className={`note-rich flex-1 overflow-y-auto rounded-xl px-1 py-1 text-sm text-ink outline-none sm:text-[15px] ${

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, ChevronDown, Sparkles } from 'lucide-react'
 import { useData } from '../../context/DataContext'
@@ -33,9 +33,28 @@ export default function RemindersWidget(): React.JSX.Element {
     })
   }
 
-  const pending = reminders.filter((r) => !r.done)
-  const completedNonExams = reminders.filter((r) => r.done && !isExamReminder(r))
-  const soon = upcomingExams(reminders, EXAM_ALERT_DAYS).length
+  const { pendingCount, completedNonExams, soon, sorted } = useMemo(() => {
+    let pend = 0
+    const compNonEx: typeof reminders = []
+    for (const r of reminders) {
+      if (!r.done) pend++
+      else if (!isExamReminder(r)) compNonEx.push(r)
+    }
+    const soonCount = upcomingExams(reminders, EXAM_ALERT_DAYS).length
+    const list = [...reminders].sort((a, b) => {
+      if (a.done !== b.done) return a.done ? 1 : -1
+      const aExam = isExamReminder(a)
+      const bExam = isExamReminder(b)
+      if (aExam !== bExam) return aExam ? -1 : 1
+      return (a.date ?? '9999').localeCompare(b.date ?? '9999')
+    })
+    return {
+      pendingCount: pend,
+      completedNonExams: compNonEx,
+      soon: soonCount,
+      sorted: list
+    }
+  }, [reminders])
 
   const clearCompletedTasks = (e: React.MouseEvent): void => {
     e.stopPropagation()
@@ -43,15 +62,6 @@ export default function RemindersWidget(): React.JSX.Element {
       deleteReminder(r.id)
     }
   }
-
-  // Exámenes primero por fecha, luego el resto
-  const sorted = [...reminders].sort((a, b) => {
-    if (a.done !== b.done) return a.done ? 1 : -1
-    const aExam = isExamReminder(a)
-    const bExam = isExamReminder(b)
-    if (aExam !== bExam) return aExam ? -1 : 1
-    return (a.date ?? '9999').localeCompare(b.date ?? '9999')
-  })
 
   return (
     <aside
@@ -66,22 +76,18 @@ export default function RemindersWidget(): React.JSX.Element {
           aria-expanded={open}
           className="flex flex-1 items-center gap-2 px-4 py-2.5 text-left"
         >
-          <motion.span
-            animate={soon > 0 ? { rotate: [0, -18, 18, -12, 12, 0] } : {}}
-            transition={{ repeat: Infinity, duration: 1.2, repeatDelay: 3 }}
-            className="text-accent-strong"
-          >
+          <span className={`text-accent-strong ${soon > 0 ? 'animate-bell-wiggle' : ''}`}>
             <Bell size={17} />
-          </motion.span>
+          </span>
           <span className="flex-1 text-sm font-semibold">Recordatorios</span>
           {soon > 0 && (
             <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
               {soon} examen{soon > 1 ? 'es' : ''}
             </span>
           )}
-          {pending.length > 0 && (
+          {pendingCount > 0 && (
             <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg">
-              {pending.length}
+              {pendingCount}
             </span>
           )}
           <ChevronDown size={15} className={`text-muted transition ${open ? '' : '-rotate-90'}`} />

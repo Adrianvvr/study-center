@@ -33,8 +33,9 @@ export default function NotesPage({
     (selectedId ? notes.find((n) => n.id === selectedId) : undefined) ?? visible[0] ?? null
   const activeId = current?.id ?? null
 
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
   const subjectOf = (id: string | null): (typeof subjects)[number] | undefined =>
-    subjects.find((s) => s.id === id)
+    id ? subjectMap.get(id) : undefined
 
   const create = (): void => {
     const n = addNote(filter !== 'all' && filter !== 'none' ? filter : null)
@@ -186,6 +187,7 @@ export default function NotesPage({
           </div>
         ) : (
           <NoteEditor
+            key={current.id}
             note={current}
             subjects={subjects}
             showSubjectSelector

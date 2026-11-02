@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import type { PdfAnnotation, PdfImage, PdfStroke, PdfText } from '../../../shared/types'
 
@@ -236,7 +236,25 @@ export default function AnnotationLayer({
   } | null>(null)
 
   const isEraser = tool === 'eraser' && !readOnly
+  const drawing = (tool === 'pen' || tool === 'highlighter') && !readOnly
+  const canvasInteractive = drawing || isEraser
+  const textInteractive = (tool === 'text' || tool === 'none') && !readOnly
+  const imgInteractive = tool === 'none' && !readOnly
   const eraserRadiusNorm = (size * 3.5) / (baseWidth || 595)
+
+  const { strokes, texts, images } = useMemo(() => {
+    const s: PdfStroke[] = []
+    const t: PdfText[] = []
+    const im: PdfImage[] = []
+    for (const it of items) {
+      if (it.kind === 'stroke') s.push(it)
+      else if (it.kind === 'text') t.push(it)
+      else if (it.kind === 'image') im.push(it)
+    }
+    return { strokes: s, texts: t, images: im }
+  }, [items])
+
+  const needCanvas = strokes.length > 0 || canvasInteractive
 
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
@@ -245,7 +263,7 @@ export default function AnnotationLayer({
     const dpr = window.devicePixelRatio || 1
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    for (const it of items) if (it.kind === 'stroke') drawStroke(ctx, it, width, height)
+    for (const st of strokes) drawStroke(ctx, st, width, height)
     if (live.current) drawStroke(ctx, live.current, width, height)
 
     // Indicador circular del borrador a mano
@@ -262,21 +280,21 @@ export default function AnnotationLayer({
       ctx.stroke()
       ctx.restore()
     }
-  }, [items, width, height, isEraser, eraserRadiusNorm])
+  }, [strokes, width, height, isEraser, eraserRadiusNorm])
 
   useEffect(() => {
+    if (!needCanvas) return
     const canvas = canvasRef.current
     if (!canvas) return
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.floor(width * dpr)
     canvas.height = Math.floor(height * dpr)
     redraw()
-  }, [width, height, redraw])
-
-  const drawing = (tool === 'pen' || tool === 'highlighter') && !readOnly
-  const canvasInteractive = drawing || isEraser
-  const textInteractive = (tool === 'text' || tool === 'none') && !readOnly
-  const imgInteractive = tool === 'none' && !readOnly
+    return () => {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  }, [needCanvas, width, height, redraw])
 
   const activeEditingId = textInteractive ? editingId : null
   const activeSelectedId = textInteractive || imgInteractive ? selectedId : null
@@ -587,9 +605,6 @@ export default function AnnotationLayer({
     </span>
   )
 
-  const texts = items.filter((it): it is PdfText => it.kind === 'text')
-  const images = items.filter((it): it is PdfImage => it.kind === 'image')
-
   const patchText = (id: string, p: Partial<PdfText>): void => {
     setSelectedId(id)
     onChange((prev) =>
@@ -769,178 +784,184 @@ export default function AnnotationLayer({
   return (
     <>
       {/* Fotos pegadas: debajo del lienzo para que los garabatos queden por encima */}
-      <div style={{ width, height }} className="pointer-events-none absolute inset-0">
-        {images.map((im) => {
-          const isImgSelected = activeSelectedId === im.id && imgInteractive
-          return (
-            <div
-              key={im.id}
-              data-ann-item={im.id}
-              onPointerDown={(e) => onItemDown(e, im, imgInteractive)}
-              onPointerMove={onItemMove}
-              onPointerUp={onItemUp}
-              onPointerCancel={onItemUp}
-              style={{
-                left: `${im.x * 100}%`,
-                top: `${im.y * 100}%`,
-                width: `${im.w * 100}%`,
-                aspectRatio: `${1 / im.ratio}`,
-                pointerEvents: imgInteractive ? 'auto' : 'none'
-              }}
-              className={`group absolute select-none ${
-                imgInteractive
-                  ? `cursor-grab hover:outline hover:outline-dashed ${
-                      isImgSelected ? 'outline outline-dashed outline-accent' : ''
-                    }`
-                  : ''
-              }`}
-            >
-              <img src={im.src} alt="Foto pegada" draggable={false} className="h-full w-full" />
-              {imgInteractive && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Eliminar foto"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => removeItem(im.id)}
-                    className={`absolute -top-2.5 -right-2.5 h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow ${
-                      isImgSelected ? 'flex' : 'hidden group-hover:flex'
-                    }`}
-                  >
-                    <X size={12} />
-                  </button>
-                  {resizeHandle(im.id, 'image', isImgSelected)}
-                </>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <canvas
-        ref={canvasRef}
-        onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
-        onPointerLeave={onLeave}
-        style={{
-          width,
-          height,
-          touchAction: canvasInteractive ? 'none' : 'auto',
-          pointerEvents: canvasInteractive ? 'auto' : 'none',
-          cursor: isEraser ? 'cell' : drawing ? 'crosshair' : 'default'
-        }}
-        className="absolute inset-0"
-      />
-      <div
-        onPointerDown={addText}
-        style={{ width, height, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
-        className={`absolute inset-0 ${tool === 'text' ? 'cursor-text' : ''}`}
-      >
-        {texts.map((t) => {
-          const sized = t.w !== undefined
-          const isPinned =
-            (activeSelectedId === t.id || activeEditingId === t.id) && textInteractive
-          const pos: React.CSSProperties = {
-            left: `${t.x * 100}%`,
-            top: `${t.y * 100}%`,
-            maxWidth: sized ? undefined : `${(1 - t.x) * 100}%`,
-            width: sized ? `${t.w! * 100}%` : undefined,
-            height: sized && t.h !== undefined ? `${t.h * 100}%` : undefined
-          }
-          const typo: React.CSSProperties = {
-            color: t.color,
-            fontSize: t.size * width,
-            lineHeight: 1.25,
-            fontWeight: t.bold ? 700 : 400,
-            fontStyle: t.italic ? 'italic' : 'normal',
-            textDecoration: t.underline ? 'underline' : 'none'
-          }
-          return activeEditingId === t.id ? (
-            <div key={t.id} data-ann-item={t.id} style={pos} className="group absolute">
-              {formatBar(t, true)}
-              <textarea
-                ref={textareaRef}
-                value={t.text}
-                onChange={(e) => setText(t.id, e.target.value)}
-                onBlur={(e) => {
-                  const nextFocus = e.relatedTarget as HTMLElement | null
-                  if (nextFocus && nextFocus.closest(`[data-ann-item="${t.id}"]`)) {
-                    return
-                  }
-                  finishEdit(t.id, true)
+      {images.length > 0 && (
+        <div style={{ width, height }} className="pointer-events-none absolute inset-0">
+          {images.map((im) => {
+            const isImgSelected = activeSelectedId === im.id && imgInteractive
+            return (
+              <div
+                key={im.id}
+                data-ann-item={im.id}
+                onPointerDown={(e) => onItemDown(e, im, imgInteractive)}
+                onPointerMove={onItemMove}
+                onPointerUp={onItemUp}
+                onPointerCancel={onItemUp}
+                style={{
+                  left: `${im.x * 100}%`,
+                  top: `${im.y * 100}%`,
+                  width: `${im.w * 100}%`,
+                  aspectRatio: `${1 / im.ratio}`,
+                  pointerEvents: imgInteractive ? 'auto' : 'none'
                 }}
-                onKeyDown={(e) => {
-                  // El teclado es del texto: no activar atajos globales (espacio = Pomodoro…)
-                  e.stopPropagation()
-                  if (e.key === 'Escape') {
-                    finishEdit(t.id, false)
-                  } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                    finishEdit(t.id, true)
-                  }
-                }}
-                onPointerDown={(e) => {
-                  e.stopPropagation()
-                  setSelectedId(t.id)
-                }}
-                rows={1}
-                placeholder="Escribe…"
-                spellCheck={false}
-                style={{ ...typo, pointerEvents: 'auto' }}
-                className={`min-w-28 resize-none rounded border border-dashed border-current bg-white/75 p-0.5 outline-none placeholder:text-black/30 ${
-                  sized ? 'h-full w-full' : '[field-sizing:content]'
+                className={`group absolute select-none ${
+                  imgInteractive
+                    ? `cursor-grab hover:outline hover:outline-dashed ${
+                        isImgSelected ? 'outline outline-dashed outline-accent' : ''
+                      }`
+                    : ''
                 }`}
-              />
-              <button
-                type="button"
-                aria-label="Eliminar nota"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => removeItem(t.id)}
-                className="absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow"
               >
-                <X size={12} />
-              </button>
-              {resizeHandle(t.id, 'text', true)}
-            </div>
-          ) : (
-            <div
-              key={t.id}
-              data-ann-item={t.id}
-              onPointerDown={(e) => onItemDown(e, t)}
-              onPointerMove={onItemMove}
-              onPointerUp={onItemUp}
-              onPointerCancel={onItemUp}
-              style={{ ...pos, ...typo, pointerEvents: textInteractive ? 'auto' : 'none' }}
-              className={`group absolute rounded p-0.5 break-words whitespace-pre-wrap select-none ${
-                textInteractive
-                  ? `cursor-grab hover:bg-white/40 hover:outline hover:outline-dashed ${
-                      isPinned ? 'bg-white/45 outline outline-dashed outline-accent' : ''
-                    }`
-                  : ''
-              }`}
-            >
-              <span className={`block overflow-hidden ${sized ? 'h-full' : ''}`}>{t.text}</span>
-              {textInteractive && (
-                <>
-                  {formatBar(t, isPinned)}
-                  <button
-                    type="button"
-                    aria-label="Eliminar nota"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => removeItem(t.id)}
-                    className={`absolute -top-2.5 -right-2.5 h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow ${
-                      isPinned ? 'flex' : 'hidden group-hover:flex'
-                    }`}
-                  >
-                    <X size={12} />
-                  </button>
-                  {resizeHandle(t.id, 'text', isPinned)}
-                </>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                <img src={im.src} alt="Foto pegada" draggable={false} className="h-full w-full" />
+                {imgInteractive && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Eliminar foto"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => removeItem(im.id)}
+                      className={`absolute -top-2.5 -right-2.5 h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow ${
+                        isImgSelected ? 'flex' : 'hidden group-hover:flex'
+                      }`}
+                    >
+                      <X size={12} />
+                    </button>
+                    {resizeHandle(im.id, 'image', isImgSelected)}
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {needCanvas && (
+        <canvas
+          ref={canvasRef}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          onPointerLeave={onLeave}
+          style={{
+            width,
+            height,
+            touchAction: canvasInteractive ? 'none' : 'auto',
+            pointerEvents: canvasInteractive ? 'auto' : 'none',
+            cursor: isEraser ? 'cell' : drawing ? 'crosshair' : 'default'
+          }}
+          className="absolute inset-0"
+        />
+      )}
+      {(texts.length > 0 || tool === 'text') && (
+        <div
+          onPointerDown={addText}
+          style={{ width, height, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
+          className={`absolute inset-0 ${tool === 'text' ? 'cursor-text' : ''}`}
+        >
+          {texts.map((t) => {
+            const sized = t.w !== undefined
+            const isPinned =
+              (activeSelectedId === t.id || activeEditingId === t.id) && textInteractive
+            const pos: React.CSSProperties = {
+              left: `${t.x * 100}%`,
+              top: `${t.y * 100}%`,
+              maxWidth: sized ? undefined : `${(1 - t.x) * 100}%`,
+              width: sized ? `${t.w! * 100}%` : undefined,
+              height: sized && t.h !== undefined ? `${t.h * 100}%` : undefined
+            }
+            const typo: React.CSSProperties = {
+              color: t.color,
+              fontSize: t.size * width,
+              lineHeight: 1.25,
+              fontWeight: t.bold ? 700 : 400,
+              fontStyle: t.italic ? 'italic' : 'normal',
+              textDecoration: t.underline ? 'underline' : 'none'
+            }
+            return activeEditingId === t.id ? (
+              <div key={t.id} data-ann-item={t.id} style={pos} className="group absolute">
+                {formatBar(t, true)}
+                <textarea
+                  ref={textareaRef}
+                  value={t.text}
+                  onChange={(e) => setText(t.id, e.target.value)}
+                  onBlur={(e) => {
+                    const nextFocus = e.relatedTarget as HTMLElement | null
+                    if (nextFocus && nextFocus.closest(`[data-ann-item="${t.id}"]`)) {
+                      return
+                    }
+                    finishEdit(t.id, true)
+                  }}
+                  onKeyDown={(e) => {
+                    // El teclado es del texto: no activar atajos globales (espacio = Pomodoro…)
+                    e.stopPropagation()
+                    if (e.key === 'Escape') {
+                      finishEdit(t.id, false)
+                    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      finishEdit(t.id, true)
+                    }
+                  }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation()
+                    setSelectedId(t.id)
+                  }}
+                  rows={1}
+                  placeholder="Escribe…"
+                  spellCheck={false}
+                  style={{ ...typo, pointerEvents: 'auto' }}
+                  className={`min-w-28 resize-none rounded border border-dashed border-current bg-white/75 p-0.5 outline-none placeholder:text-black/30 ${
+                    sized ? 'h-full w-full' : '[field-sizing:content]'
+                  }`}
+                />
+                <button
+                  type="button"
+                  aria-label="Eliminar nota"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => removeItem(t.id)}
+                  className="absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow"
+                >
+                  <X size={12} />
+                </button>
+                {resizeHandle(t.id, 'text', true)}
+              </div>
+            ) : (
+              <div
+                key={t.id}
+                data-ann-item={t.id}
+                onPointerDown={(e) => onItemDown(e, t)}
+                onPointerMove={onItemMove}
+                onPointerUp={onItemUp}
+                onPointerCancel={onItemUp}
+                style={{ ...pos, ...typo, pointerEvents: textInteractive ? 'auto' : 'none' }}
+                className={`group absolute rounded p-0.5 break-words whitespace-pre-wrap select-none ${
+                  textInteractive
+                    ? `cursor-grab hover:bg-white/40 hover:outline hover:outline-dashed ${
+                        isPinned ? 'bg-white/45 outline outline-dashed outline-accent' : ''
+                      }`
+                    : ''
+                }`}
+              >
+                <span className={`block overflow-hidden ${sized ? 'h-full' : ''}`}>{t.text}</span>
+                {textInteractive && (
+                  <>
+                    {formatBar(t, isPinned)}
+                    <button
+                      type="button"
+                      aria-label="Eliminar nota"
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onClick={() => removeItem(t.id)}
+                      className={`absolute -top-2.5 -right-2.5 h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white shadow ${
+                        isPinned ? 'flex' : 'hidden group-hover:flex'
+                      }`}
+                    >
+                      <X size={12} />
+                    </button>
+                    {resizeHandle(t.id, 'text', isPinned)}
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </>
   )
 }

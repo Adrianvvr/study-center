@@ -48,6 +48,7 @@ export default function HomePage({
 
   const name = settings.userName?.trim()
   const todayIso = localDateStr()
+  const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
 
   const todayMin = useMemo(
     () => sessions.filter((s) => s.date === todayIso).reduce((a, s) => a + s.minutes, 0),
@@ -142,13 +143,13 @@ export default function HomePage({
             {nextExam && nextExam.date && (
               <p>
                 Próximo examen: <strong>{nextExam.title}</strong>
-                {nextExam.subjectId && subjects.find((s) => s.id === nextExam.subjectId) && (
+                {nextExam.subjectId && subjectMap.has(nextExam.subjectId) && (
                   <button
                     type="button"
                     onClick={() => onOpenSubject?.(nextExam.subjectId!)}
                     className="ml-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
                   >
-                    {subjects.find((s) => s.id === nextExam.subjectId)?.name}
+                    {subjectMap.get(nextExam.subjectId)?.name}
                   </button>
                 )}{' '}
                 <span className="text-muted">
@@ -161,7 +162,7 @@ export default function HomePage({
             {upcomingExamsList.length > 1 && (
               <ul className="space-y-1 border-t border-line/60 pt-2 text-xs text-muted">
                 {upcomingExamsList.slice(1).map((ex) => {
-                  const sub = subjects.find((s) => s.id === ex.subjectId)
+                  const sub = ex.subjectId ? subjectMap.get(ex.subjectId) : undefined
                   return (
                     <li key={ex.id} className="flex items-center gap-2">
                       <span className="font-medium text-ink">{ex.title}</span>
@@ -235,7 +236,7 @@ export default function HomePage({
           <ul className="space-y-1.5">
             {todayReminders.map((r) => {
               const d = daysLeft(r.date)
-              const sub = subjects.find((s) => s.id === r.subjectId)
+              const sub = r.subjectId ? subjectMap.get(r.subjectId) : undefined
               return (
                 <li
                   key={r.id}

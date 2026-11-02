@@ -70,9 +70,11 @@ export function registerIpcHandlers(): void {
     }
   })
 
+  let annDirReady = false
+
   ipcMain.handle(IPC.pdfRead, async (_e, p: unknown) => {
     try {
-      return new Uint8Array(await fs.readFile(assertPdf(p)))
+      return await fs.readFile(assertPdf(p))
     } catch {
       return null
     }
@@ -87,7 +89,10 @@ export function registerIpcHandlers(): void {
     }
   })
   ipcMain.handle(IPC.annSave, async (_e, id: string, data: unknown) => {
-    await fs.mkdir(annDir(), { recursive: true })
+    if (!annDirReady) {
+      await fs.mkdir(annDir(), { recursive: true })
+      annDirReady = true
+    }
     const tmp = annFile(id) + '.tmp'
     await fs.writeFile(tmp, JSON.stringify(data), 'utf-8')
     await fs.rename(tmp, annFile(id))
@@ -96,7 +101,10 @@ export function registerIpcHandlers(): void {
   // Síncrono: garantiza el guardado al cerrar la ventana
   ipcMain.on(IPC.annSaveSync, (e, id: string, data: unknown) => {
     try {
-      mkdirSync(annDir(), { recursive: true })
+      if (!annDirReady) {
+        mkdirSync(annDir(), { recursive: true })
+        annDirReady = true
+      }
       writeFileSync(annFile(id), JSON.stringify(data), 'utf-8')
       e.returnValue = true
     } catch {

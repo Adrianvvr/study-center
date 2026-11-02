@@ -128,11 +128,23 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
         // Los PDFs y sus anotaciones (IndexedDB) se eliminan con la asignatura
         void deleteDocsBySubject(id).catch(() => undefined)
         // Las notas no se pierden: quedan sin asignatura
-        nts.setValue((l) => l.map((n) => (n.subjectId === id ? { ...n, subjectId: null } : n)))
+        nts.setValue((l) =>
+          l.some((n) => n.subjectId === id)
+            ? l.map((n) => (n.subjectId === id ? { ...n, subjectId: null } : n))
+            : l
+        )
         // El historial de estudio también se conserva
-        ses.setValue((l) => l.map((x) => (x.subjectId === id ? { ...x, subjectId: null } : x)))
+        ses.setValue((l) =>
+          l.some((x) => x.subjectId === id)
+            ? l.map((x) => (x.subjectId === id ? { ...x, subjectId: null } : x))
+            : l
+        )
         // Recordatorios y exámenes se mantienen, desvinculados
-        rem.setValue((l) => l.map((r) => (r.subjectId === id ? { ...r, subjectId: null } : r)))
+        rem.setValue((l) =>
+          l.some((r) => r.subjectId === id)
+            ? l.map((r) => (r.subjectId === id ? { ...r, subjectId: null } : r))
+            : l
+        )
       },
       addNote,
       updateNote: (id, patch) =>

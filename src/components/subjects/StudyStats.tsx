@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { useData } from '../../context/DataContext'
 import { formatMinutes, lastDays, localDateStr } from '../../lib/dates'
@@ -11,29 +12,34 @@ export default function StudyStats({
   onOpenSubject?: (subjectId: string) => void
 }): React.JSX.Element {
   const { sessions, subjects } = useData()
-  const days = lastDays(7)
   const today = localDateStr()
 
-  const perDay = days.map((d) => ({
-    date: d,
-    minutes: sessions.filter((s) => s.date === d).reduce((a, s) => a + s.minutes, 0)
-  }))
-  const max = Math.max(60, ...perDay.map((d) => d.minutes))
-  const weekTotal = perDay.reduce((a, d) => a + d.minutes, 0)
+  const { perDay, max, weekTotal, bySubject } = useMemo(() => {
+    const days = lastDays(7)
+    const dayTotals = new Map<string, number>()
+    for (const d of days) dayTotals.set(d, 0)
 
-  const weekSet = new Set(days)
-  const bySubject = [
-    ...subjects.map((s) => ({ id: s.id as string | null, name: s.name, color: s.color })),
-    { id: null, name: 'Sin asignatura', color: 'var(--muted)' }
-  ]
-    .map((s) => ({
-      ...s,
-      minutes: sessions
-        .filter((x) => weekSet.has(x.date) && x.subjectId === s.id)
-        .reduce((a, x) => a + x.minutes, 0)
-    }))
-    .filter((s) => s.minutes > 0)
-    .sort((a, b) => b.minutes - a.minutes)
+    const subjTotals = new Map<string | null, number>()
+    for (const s of sessions) {
+      if (!dayTotals.has(s.date)) continue
+      dayTotals.set(s.date, (dayTotals.get(s.date) ?? 0) + s.minutes)
+      subjTotals.set(s.subjectId, (subjTotals.get(s.subjectId) ?? 0) + s.minutes)
+    }
+
+    const daily = days.map((d) => ({ date: d, minutes: dayTotals.get(d) ?? 0 }))
+    const maxMin = Math.max(60, ...daily.map((d) => d.minutes))
+    const totalMin = daily.reduce((a, d) => a + d.minutes, 0)
+
+    const subjList = [
+      ...subjects.map((s) => ({ id: s.id as string | null, name: s.name, color: s.color })),
+      { id: null, name: 'Sin asignatura', color: 'var(--muted)' }
+    ]
+      .map((s) => ({ ...s, minutes: subjTotals.get(s.id) ?? 0 }))
+      .filter((s) => s.minutes > 0)
+      .sort((a, b) => b.minutes - a.minutes)
+
+    return { perDay: daily, max: maxMin, weekTotal: totalMin, bySubject: subjList }
+  }, [sessions, subjects])
 
   return (
     <section className="glass space-y-5 p-5">

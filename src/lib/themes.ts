@@ -9,10 +9,18 @@ const IMAGES = import.meta.glob('../assets/wallpapers/*.jpg', {
 export const getThemeImage = (id: string | null | undefined): string | undefined =>
   id ? IMAGES[`../assets/wallpapers/${id}.jpg`] : undefined
 
-/** Fondo CSS completo de un tema: foto si existe, si no su degradado. */
+const fallbackCache = new Map<string, string>()
+
+/** Fondo CSS completo de un tema: foto si existe, si no su degradado calculado bajo demanda. */
 export function getThemeBackground(t: ThemeDef): string {
   const img = getThemeImage(t.id)
-  return img ? `url("${img}")` : t.wallpaper
+  if (img) return `url("${img}")`
+  let cached = fallbackCache.get(t.id)
+  if (!cached) {
+    cached = typeof t.wallpaper === 'function' ? t.wallpaper() : t.wallpaper
+    fallbackCache.set(t.id, cached)
+  }
+  return cached
 }
 
 export interface ThemeDef {
@@ -22,8 +30,8 @@ export interface ThemeDef {
   /** Matiz HSL que tiñe barra lateral, iconos, botones, etc. */
   hue: number
   mode: 'light' | 'dark'
-  /** Fondo de pantalla del tema (valor CSS de background-image) */
-  wallpaper: string
+  /** Fondo de pantalla del tema (valor CSS o generador perezoso) */
+  wallpaper: string | (() => string)
   /** Colores de la miniatura */
   swatch: [string, string]
 }
@@ -60,7 +68,8 @@ export const THEMES: ThemeDef[] = [
     hue: 200,
     mode: 'dark',
     swatch: ['#0b3a5b', '#38bdf8'],
-    wallpaper: `${waves('#38bdf8', 0.25, 650)}, ${waves('#0ea5e9', 0.3, 760)}, ${waves('#0369a1', 0.5, 840)}, radial-gradient(circle at 75% 15%, #7dd3fc55, transparent 30%), linear-gradient(180deg, #0c4a6e 0%, #082f49 60%, #04182a 100%)`
+    wallpaper: () =>
+      `${waves('#38bdf8', 0.25, 650)}, ${waves('#0ea5e9', 0.3, 760)}, ${waves('#0369a1', 0.5, 840)}, radial-gradient(circle at 75% 15%, #7dd3fc55, transparent 30%), linear-gradient(180deg, #0c4a6e 0%, #082f49 60%, #04182a 100%)`
   },
   {
     id: 'navidad',
@@ -69,7 +78,8 @@ export const THEMES: ThemeDef[] = [
     hue: 355,
     mode: 'dark',
     swatch: ['#14532d', '#ef4444'],
-    wallpaper: `${particles('#ffffff', 90, 3.2)}, radial-gradient(circle at 20% 80%, #dc262655, transparent 40%), radial-gradient(circle at 85% 25%, #facc1540, transparent 25%), linear-gradient(160deg, #052e16 0%, #14532d 55%, #7f1d1d 100%)`
+    wallpaper: () =>
+      `${particles('#ffffff', 90, 3.2)}, radial-gradient(circle at 20% 80%, #dc262655, transparent 40%), radial-gradient(circle at 85% 25%, #facc1540, transparent 25%), linear-gradient(160deg, #052e16 0%, #14532d 55%, #7f1d1d 100%)`
   },
   {
     id: 'otono',
@@ -78,7 +88,8 @@ export const THEMES: ThemeDef[] = [
     hue: 28,
     mode: 'dark',
     swatch: ['#7c2d12', '#f59e0b'],
-    wallpaper: `${particles('#fbbf24', 45, 5, 0.6)}, radial-gradient(circle at 80% 20%, #fb923c66, transparent 35%), radial-gradient(circle at 15% 85%, #b4530955, transparent 45%), linear-gradient(160deg, #431407 0%, #7c2d12 50%, #92400e 100%)`
+    wallpaper: () =>
+      `${particles('#fbbf24', 45, 5, 0.6)}, radial-gradient(circle at 80% 20%, #fb923c66, transparent 35%), radial-gradient(circle at 15% 85%, #b4530955, transparent 45%), linear-gradient(160deg, #431407 0%, #7c2d12 50%, #92400e 100%)`
   },
   {
     id: 'invierno',
@@ -87,7 +98,8 @@ export const THEMES: ThemeDef[] = [
     hue: 210,
     mode: 'light',
     swatch: ['#e0f2fe', '#60a5fa'],
-    wallpaper: `${particles('#ffffff', 140, 3.5, 0.9)}, radial-gradient(circle at 50% 0%, #ffffffaa, transparent 50%), linear-gradient(180deg, #bae6fd 0%, #dbeafe 50%, #f1f5f9 100%)`
+    wallpaper: () =>
+      `${particles('#ffffff', 140, 3.5, 0.9)}, radial-gradient(circle at 50% 0%, #ffffffaa, transparent 50%), linear-gradient(180deg, #bae6fd 0%, #dbeafe 50%, #f1f5f9 100%)`
   },
   {
     id: 'relaxed',
@@ -114,7 +126,8 @@ export const THEMES: ThemeDef[] = [
     hue: 145,
     mode: 'dark',
     swatch: ['#052e16', '#4ade80'],
-    wallpaper: `${particles('#bef264', 40, 2.2, 0.8)}, radial-gradient(circle at 70% 10%, #86efac33, transparent 35%), linear-gradient(170deg, #022c22 0%, #064e3b 50%, #14532d 100%)`
+    wallpaper: () =>
+      `${particles('#bef264', 40, 2.2, 0.8)}, radial-gradient(circle at 70% 10%, #86efac33, transparent 35%), linear-gradient(170deg, #022c22 0%, #064e3b 50%, #14532d 100%)`
   },
   {
     id: 'galaxia',
@@ -123,7 +136,8 @@ export const THEMES: ThemeDef[] = [
     hue: 270,
     mode: 'dark',
     swatch: ['#1e1b4b', '#a78bfa'],
-    wallpaper: `${particles('#ffffff', 220, 1.8, 0.95)}, radial-gradient(circle at 25% 30%, #7c3aed66, transparent 40%), radial-gradient(circle at 75% 70%, #db277755, transparent 40%), linear-gradient(160deg, #0f0a2a 0%, #1e1b4b 60%, #020617 100%)`
+    wallpaper: () =>
+      `${particles('#ffffff', 220, 1.8, 0.95)}, radial-gradient(circle at 25% 30%, #7c3aed66, transparent 40%), radial-gradient(circle at 75% 70%, #db277755, transparent 40%), linear-gradient(160deg, #0f0a2a 0%, #1e1b4b 60%, #020617 100%)`
   },
   {
     id: 'sakura',
@@ -132,7 +146,8 @@ export const THEMES: ThemeDef[] = [
     hue: 345,
     mode: 'light',
     swatch: ['#fce7f3', '#f472b6'],
-    wallpaper: `${particles('#f472b6', 55, 6, 0.6)}, radial-gradient(circle at 85% 15%, #fbcfe8, transparent 40%), linear-gradient(150deg, #fff1f2 0%, #fce7f3 55%, #fbcfe8 100%)`
+    wallpaper: () =>
+      `${particles('#f472b6', 55, 6, 0.6)}, radial-gradient(circle at 85% 15%, #fbcfe8, transparent 40%), linear-gradient(150deg, #fff1f2 0%, #fce7f3 55%, #fbcfe8 100%)`
   },
   {
     id: 'desierto',
@@ -168,7 +183,8 @@ export const THEMES: ThemeDef[] = [
     hue: 95,
     mode: 'light',
     swatch: ['#ecfccb', '#a3e635'],
-    wallpaper: `${particles('#fb7185', 30, 5, 0.6)}, radial-gradient(circle at 20% 80%, #bef26488, transparent 45%), radial-gradient(circle at 80% 20%, #fef08a88, transparent 35%), linear-gradient(160deg, #f7fee7 0%, #d9f99d 100%)`
+    wallpaper: () =>
+      `${particles('#fb7185', 30, 5, 0.6)}, radial-gradient(circle at 20% 80%, #bef26488, transparent 45%), radial-gradient(circle at 80% 20%, #fef08a88, transparent 35%), linear-gradient(160deg, #f7fee7 0%, #d9f99d 100%)`
   }
 ]
 

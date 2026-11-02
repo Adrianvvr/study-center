@@ -42,7 +42,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
   const [phase, setPhaseState] = useState<Phase>('study')
   const [spent, setSpent] = useState(0) // segundos acumulados al pausar
   const [startedAt, setStartedAt] = useState<number | null>(null)
-  const [now, setNow] = useState(() => Date.now())
+  const [tickSec, setTickSec] = useState<number | null>(null)
   const { subjects, sessions: history, addSession } = useData()
   const [rawSubjectId, setRawSubjectId] = useState<string | null>(() => {
     try {
@@ -62,10 +62,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
     }
   }, [])
 
-  const subjectId =
-    rawSubjectId && subjects.some((s) => s.id === rawSubjectId) ? rawSubjectId : null
+  const subjectId = useMemo(
+    () => (rawSubjectId && subjects.some((s) => s.id === rawSubjectId) ? rawSubjectId : null),
+    [rawSubjectId, subjects]
+  )
   const today = localDateStr()
-  const sessions = history.filter((s) => s.date === today).length
+  const sessions = useMemo(
+    () => history.reduce((acc, s) => (s.date === today ? acc + 1 : acc), 0),
+    [history, today]
+  )
   const [rewardId, setRewardId] = useState(0)
   const [rewardVisible, setRewardVisible] = useState(false)
 
@@ -76,22 +81,22 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
         ? cfg.shortBreakMinutes
         : cfg.longBreakMinutes) * 60
   const running = startedAt !== null
-  const elapsed = spent + (startedAt ? (now - startedAt) / 1000 : 0)
-  const remaining = Math.max(0, total - elapsed)
+  const pausedRemaining = Math.max(0, total - spent)
+  const remaining = running ? (tickSec ?? Math.floor(pausedRemaining)) : pausedRemaining
 
   const goTo = useCallback((p: Phase) => {
     setPhaseState(p)
     setSpent(0)
     setStartedAt(null)
+    setTickSec(null)
   }, [])
 
-  // Tick: comprueba el final dentro del callback
+  // Tick ligero en JS (250ms para precisión al terminar), pero solo repinta React 1 vez por segundo
   useEffect(() => {
     if (startedAt === null) return
-    const id = setInterval(() => {
-      const t = Date.now()
-      setNow(t)
-      if (spent + (t - startedAt) / 1000 >= total) {
+    const updateTick = (): boolean => {
+      const elapsedSec = spent + (Date.now() - startedAt) / 1000
+      if (elapsedSec >= total) {
         playChime()
         if (phase === 'study') {
           const done = sessions + 1
@@ -107,8 +112,15 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
         } else {
           goTo('study')
         }
+        return true
       }
-    }, 250)
+      const sec = Math.max(0, Math.floor(total - elapsedSec))
+      setTickSec((prev) => (prev === sec ? prev : sec))
+      return false
+    }
+
+    if (updateTick()) return
+    const id = setInterval(updateTick, 250)
     return () => clearInterval(id)
   }, [
     startedAt,
@@ -137,17 +149,19 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
 
   const start = useCallback(() => {
     const t = Date.now()
-    setNow(t)
+    setTickSec(Math.max(0, Math.floor(total - spent)))
     setStartedAt(t)
-  }, [])
+  }, [total, spent])
   const pause = useCallback(() => {
     if (startedAt === null) return
     setSpent((s) => s + (Date.now() - startedAt) / 1000)
     setStartedAt(null)
+    setTickSec(null)
   }, [startedAt])
   const reset = useCallback(() => {
     setSpent(0)
     setStartedAt(null)
+    setTickSec(null)
   }, [])
   const skip = useCallback(() => {
     if (phase === 'study') {
