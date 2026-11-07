@@ -60,15 +60,33 @@ export interface FullSubject extends Subject {
   stages: Stage[]
   practice: PracticeAttempt[]
   quickNotes: QuickNote[]
+  targetVueltas: number
 }
 
-/** Progreso 0-100: calculado automáticamente en base a las casillas de sus temas (3 por tema). */
-export function subjectProgress(s: Pick<Subject, 'topics' | 'progress'>): number {
+/** Progreso 0-100: calculado automáticamente en base al objetivo de vueltas y vueltas completadas. */
+export function subjectProgress(s: Pick<Subject, 'topics' | 'progress' | 'targetVueltas'>): number {
   const topics = s.topics ?? []
   if (topics.length === 0) return s.progress ?? 0
-  const totalCheckboxes = topics.length * 3
-  const completedCheckboxes = topics.reduce((acc, t) => acc + topicCompletedPhases(t), 0)
-  return Math.round((completedCheckboxes / totalCheckboxes) * 100)
+  const target = Math.max(1, s.targetVueltas ?? 1)
+  const totalTargetVueltas = topics.length * target
+  if (totalTargetVueltas === 0) return 0
+
+  let completedVueltas = 0
+  for (const t of topics) {
+    const rev = t.reviews ?? 0
+    const phasesCount = topicCompletedPhases(t)
+    if (rev >= target) {
+      completedVueltas += target
+    } else if (rev > 0) {
+      completedVueltas += rev
+    } else if (phasesCount === 3) {
+      completedVueltas += 1
+    } else if (phasesCount > 0) {
+      completedVueltas += phasesCount / 3
+    }
+  }
+
+  return Math.min(100, Math.round((completedVueltas / totalTargetVueltas) * 100))
 }
 
 /** Rellena los campos nuevos en asignaturas guardadas con versiones anteriores y calcula progreso automático. */
@@ -80,6 +98,7 @@ export function normalizeSubject(s: Subject): FullSubject {
     stages: s.stages ?? [],
     practice: s.practice ?? [],
     quickNotes: s.quickNotes ?? [],
+    targetVueltas: Math.max(1, s.targetVueltas ?? 1),
     progress: s.progress ?? 0
   }
   norm.progress = subjectProgress(norm)
@@ -103,8 +122,13 @@ export function topicCounts(s: FullSubject): {
   completedPhases: number
   totalPhases: number
   totalReviews: number
+  targetVueltas: number
+  totalTargetVueltas: number
+  completedVueltas: number
+  vueltasProgressPct: number
 } {
   const total = s.topics.length
+  const target = Math.max(1, s.targetVueltas ?? 1)
   let completed = 0
   let inProgress = 0
   let readCount = 0
@@ -112,17 +136,41 @@ export function topicCounts(s: FullSubject): {
   let reviewedCount = 0
   let completedPhases = 0
   let totalReviews = 0
+  let completedVueltas = 0
 
   for (const t of s.topics) {
     const c = topicCompletedPhases(t)
+    const rev = t.reviews ?? 0
     completedPhases += c
     if (t.phases.read) readCount++
     if (t.phases.summary) summaryCount++
     if (t.phases.reviewed) reviewedCount++
-    totalReviews += t.reviews ?? 0
-    if (c === 3) completed++
-    else if (c > 0) inProgress++
+    totalReviews += rev
+
+    let topicDone = 0
+    if (rev >= target) {
+      topicDone = target
+    } else if (rev > 0) {
+      topicDone = rev
+    } else if (c === 3) {
+      topicDone = 1
+    } else if (c > 0) {
+      topicDone = c / 3
+    }
+    completedVueltas += topicDone
+
+    if (rev >= target || (target === 1 && c === 3)) {
+      completed++
+    } else if (rev > 0 || c > 0) {
+      inProgress++
+    }
   }
+
+  const totalTargetVueltas = total * target
+  const vueltasProgressPct =
+    totalTargetVueltas > 0
+      ? Math.min(100, Math.round((completedVueltas / totalTargetVueltas) * 100))
+      : 0
 
   return {
     total,
@@ -134,7 +182,11 @@ export function topicCounts(s: FullSubject): {
     reviewedCount,
     completedPhases,
     totalPhases: total * 3,
-    totalReviews
+    totalReviews,
+    targetVueltas: target,
+    totalTargetVueltas,
+    completedVueltas: Math.round(completedVueltas * 10) / 10,
+    vueltasProgressPct
   }
 }
 

@@ -468,26 +468,26 @@ export default function AgendaPage(): React.JSX.Element {
   return (
     <div className="space-y-4 pb-24">
       {/* ── Cabecera principal de la Agenda ───────────────────────────────── */}
-      <header className="glass flex flex-col gap-3.5 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="glass flex flex-col gap-3 p-3.5 sm:p-4 lg:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 lg:gap-3">
           {/* Selector de mes y año + Navegación de semanas */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
             <div className="flex items-center rounded-xl border border-line bg-surface-strong p-0.5">
               <button
                 type="button"
                 onClick={goPrevMonth}
                 title="Mes anterior"
                 aria-label="Mes anterior"
-                className="rounded-lg p-1.5 text-muted transition hover:bg-accent-soft hover:text-ink"
+                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft size={16} />
               </button>
-              <div className="flex items-center gap-1.5 px-2.5">
+              <div className="flex items-center gap-1 px-1.5 lg:gap-1.5 lg:px-2.5">
                 <select
                   value={month}
                   onChange={(e) => applyMonthYear(year, Number(e.target.value))}
                   aria-label="Seleccionar mes"
-                  className="cursor-pointer bg-transparent text-base font-bold text-ink outline-none sm:text-lg"
+                  className="cursor-pointer bg-transparent text-sm font-bold text-ink outline-none lg:text-base xl:text-lg"
                 >
                   {MONTH_NAMES.map((mName, idx) => (
                     <option key={mName} value={idx} className="bg-surface-strong text-ink">
@@ -529,7 +529,7 @@ export default function AgendaPage(): React.JSX.Element {
                     }
                   }}
                   aria-label="Año"
-                  className="w-16 bg-transparent text-base font-bold text-accent-strong outline-none sm:text-lg"
+                  className="w-13 bg-transparent text-sm font-bold text-accent-strong outline-none lg:w-15 lg:text-base xl:text-lg"
                 />
               </div>
               <button
@@ -537,9 +537,9 @@ export default function AgendaPage(): React.JSX.Element {
                 onClick={goNextMonth}
                 title="Mes siguiente"
                 aria-label="Mes siguiente"
-                className="rounded-lg p-1.5 text-muted transition hover:bg-accent-soft hover:text-ink"
+                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
               >
-                <ChevronRight size={18} />
+                <ChevronRight size={16} />
               </button>
             </div>
 
@@ -550,40 +550,41 @@ export default function AgendaPage(): React.JSX.Element {
                 onClick={() => stepWeek(-1)}
                 title="Semana anterior"
                 aria-label="Semana anterior"
-                className="rounded-lg p-1.5 text-muted transition hover:bg-accent-soft hover:text-ink"
+                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={15} />
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('week')}
                 title="Ver esta semana en detalle"
-                className="px-2.5 text-xs font-semibold text-ink hover:text-accent-strong"
+                className="px-2 text-[11px] font-semibold whitespace-nowrap text-ink hover:text-accent-strong lg:px-2.5 lg:text-xs"
               >
-                Sem. {activeWeekIdx + 1}: {weekRangeLabel}
+                <span>Sem. {activeWeekIdx + 1}</span>
+                <span className="hidden xl:inline">: {weekRangeLabel}</span>
               </button>
               <button
                 type="button"
                 onClick={() => stepWeek(1)}
                 title="Semana siguiente"
                 aria-label="Semana siguiente"
-                className="rounded-lg p-1.5 text-muted transition hover:bg-accent-soft hover:text-ink"
+                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={15} />
               </button>
             </div>
 
             <button
               type="button"
               onClick={goToday}
-              className="rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-accent hover:text-accent-strong"
+              className="rounded-xl border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:border-accent hover:text-accent-strong lg:px-3"
             >
               Hoy
             </button>
           </div>
 
           {/* Controles de vista, búsqueda, filtro y botón rápido de examen */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 lg:gap-2">
             <div className="relative">
               <Search
                 size={13}
@@ -592,9 +593,9 @@ export default function AgendaPage(): React.JSX.Element {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar plan o examen…"
+                placeholder="Buscar…"
                 aria-label="Buscar en la agenda"
-                className="w-40 rounded-xl border border-line bg-surface-strong py-1.5 pr-7 pl-7 text-xs outline-none focus:border-accent sm:w-48"
+                className="w-32 rounded-xl border border-line bg-surface-strong py-1.5 pr-6 pl-7 text-xs outline-none focus:border-accent lg:w-40 xl:w-48"
               />
               {query && (
                 <button
@@ -612,9 +613,9 @@ export default function AgendaPage(): React.JSX.Element {
               value={subjectFilter}
               onChange={(e) => setSubjectFilter(e.target.value)}
               aria-label="Filtrar por asignatura"
-              className="max-w-44 rounded-xl border border-line bg-surface-strong px-2.5 py-1.5 text-xs outline-none focus:border-accent"
+              className="max-w-34 rounded-xl border border-line bg-surface-strong px-2 py-1.5 text-xs outline-none focus:border-accent lg:max-w-44 lg:px-2.5"
             >
-              <option value="all">Todas las asignaturas</option>
+              <option value="all">Asignaturas (todas)</option>
               {subjects.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -632,7 +633,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('month')}
                 title="Vista mensual completa"
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'month' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
               >
@@ -643,7 +644,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('week')}
                 title="Vista semanal amplia"
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'week' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
               >
@@ -654,7 +655,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('list')}
                 title="Vista de lista día a día"
-                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'list' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
               >
@@ -666,7 +667,7 @@ export default function AgendaPage(): React.JSX.Element {
             <button
               type="button"
               onClick={() => setQuickExamOpenFor(selectedIso)}
-              className="flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-bg shadow-xs transition hover:opacity-90"
+              className="flex shrink-0 items-center gap-1 rounded-xl bg-accent px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-bg shadow-xs transition hover:opacity-90 lg:gap-1.5 lg:px-3.5"
             >
               <GraduationCap size={14} />
               <span>+ Examen</span>
@@ -740,11 +741,11 @@ export default function AgendaPage(): React.JSX.Element {
       {viewMode === 'month' && (
         <section className="glass overflow-hidden p-3 sm:p-4">
           {/* Cabecera L–D en pantallas medianas/grandes */}
-          <div className="mb-2 hidden grid-cols-7 gap-2 md:grid">
+          <div className="mb-2 hidden grid-cols-7 gap-1.5 md:grid lg:gap-2">
             {WEEKDAY_SHORT.map((w, idx) => (
               <div
                 key={w}
-                className={`px-2 py-1 text-center text-xs font-semibold tracking-wide uppercase ${
+                className={`px-1 py-1 text-center text-xs font-semibold tracking-wide uppercase ${
                   idx >= 5 ? 'text-accent-strong/80' : 'text-muted'
                 }`}
               >
@@ -753,7 +754,7 @@ export default function AgendaPage(): React.JSX.Element {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-7">
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-7 lg:gap-2">
             {monthGrid.map((cell) => {
               // En móvil (<md), ocultar celdas de relleno fuera del mes para no confundir
               const dayRems = remindersByDate.get(cell.iso) ?? []
@@ -778,11 +779,11 @@ export default function AgendaPage(): React.JSX.Element {
                     if (dragOverIso === cell.iso) setDragOverIso(null)
                   }}
                   onDrop={(e) => handleDropReminder(e, cell.iso)}
-                  className={`${!cell.inMonth ? 'hidden md:flex md:opacity-45 hover:md:opacity-85' : 'flex'} group min-h-40 flex-col rounded-xl border p-2 transition ${
+                  className={`${!cell.inMonth ? 'hidden md:flex md:opacity-45 hover:md:opacity-85' : 'flex'} group min-h-40 min-w-0 flex-col overflow-hidden rounded-xl border p-1.5 transition lg:p-2 ${
                     isDragTarget
                       ? 'border-accent ring-2 ring-accent bg-accent-soft/40'
                       : cell.isToday
-                        ? 'border-accent-strong bg-accent-soft/25 shadow-xs'
+                        ? 'border-accent ring-2 ring-accent/60 bg-accent-soft/35 shadow-sm'
                         : selected
                           ? 'border-accent/80 bg-surface-strong/85'
                           : cell.isWeekend
@@ -792,11 +793,11 @@ export default function AgendaPage(): React.JSX.Element {
                 >
                   {/* Fila superior del día: número + acciones rápidas */}
                   <div className="mb-1.5 flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                       <span
-                        className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-xs font-bold ${
+                        className={`flex h-5.5 min-w-5.5 shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-bold lg:h-6 lg:min-w-6 lg:px-1.5 lg:text-xs ${
                           cell.isToday
-                            ? 'bg-accent text-bg shadow-xs'
+                            ? 'bg-accent text-bg shadow-xs ring-2 ring-accent/30'
                             : cell.isWeekend
                               ? 'text-accent-strong'
                               : 'text-ink'
@@ -808,21 +809,21 @@ export default function AgendaPage(): React.JSX.Element {
                         {WEEKDAY_SHORT[cell.weekdayIdx]}
                       </span>
                       {cell.isToday && (
-                        <span className="rounded-full bg-accent-soft px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-accent-strong uppercase">
+                        <span className="rounded-full bg-accent px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-bg uppercase shadow-2xs">
                           Hoy
                         </span>
                       )}
                       {studied > 0 && (
                         <span
                           title={`Estudiado este día: ${formatMinutes(studied)}`}
-                          className="rounded-md bg-accent-soft/70 px-1 py-0.2 text-[9px] font-medium text-accent-strong"
+                          className="truncate rounded-md bg-accent-soft/70 px-1 py-0.2 text-[9px] font-medium text-accent-strong"
                         >
                           ⏱ {formatMinutes(studied)}
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -834,7 +835,7 @@ export default function AgendaPage(): React.JSX.Element {
                         aria-label={`Añadir examen el ${cell.day}`}
                         className="rounded-md p-1 text-muted transition hover:bg-accent-soft hover:text-accent-strong"
                       >
-                        <GraduationCap size={13} />
+                        <GraduationCap size={12} />
                       </button>
                       <button
                         type="button"
@@ -847,7 +848,7 @@ export default function AgendaPage(): React.JSX.Element {
                         aria-label={`Abrir detalle del día ${cell.day}`}
                         className="rounded-md p-1 text-muted transition hover:bg-accent-soft hover:text-ink"
                       >
-                        <Expand size={12} />
+                        <Expand size={11} />
                       </button>
                     </div>
                   </div>
@@ -1038,29 +1039,33 @@ export default function AgendaPage(): React.JSX.Element {
       {viewMode === 'week' && (
         <div className="space-y-3">
           {/* Barra dedicada de navegación entre semanas del mes */}
-          <div className="glass flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <div className="flex items-center gap-2">
+          <div className="glass flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 lg:px-4 lg:py-3">
+            <div className="flex items-center gap-1.5 lg:gap-2">
               <button
                 type="button"
                 onClick={() => stepWeek(-1)}
-                className="flex items-center gap-1 rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent-strong"
+                className="flex items-center gap-1 rounded-xl border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent-strong lg:px-3"
               >
-                <ChevronLeft size={14} /> Semana anterior
+                <ChevronLeft size={14} />
+                <span className="hidden lg:inline">Semana anterior</span>
+                <span className="lg:hidden">Anterior</span>
               </button>
-              <span className="px-2 text-xs font-bold text-ink sm:text-sm">
+              <span className="px-1.5 text-xs font-bold text-ink sm:text-sm">
                 Semana {activeWeekIdx + 1} · {weekRangeLabel}
               </span>
               <button
                 type="button"
                 onClick={() => stepWeek(1)}
-                className="flex items-center gap-1 rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent-strong"
+                className="flex items-center gap-1 rounded-xl border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent-strong lg:px-3"
               >
-                Semana siguiente <ChevronRight size={14} />
+                <span className="hidden lg:inline">Semana siguiente</span>
+                <span className="lg:hidden">Siguiente</span>
+                <ChevronRight size={14} />
               </button>
             </div>
 
             {/* Selector directo de todas las semanas del mes actual */}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1 lg:gap-1.5">
               {monthWeeks.map((w, idx) => {
                 const first = w[0]
                 const last = w[6]
@@ -1074,20 +1079,20 @@ export default function AgendaPage(): React.JSX.Element {
                       const inMonthDay = w.find((c) => c.inMonth) ?? w[0]
                       setSelectedIso(inMonthDay.iso)
                     }}
-                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition lg:px-2.5 ${
                       isActive
                         ? 'bg-accent text-bg shadow-xs'
                         : 'border border-line/70 bg-surface-strong text-muted hover:border-accent hover:text-ink'
                     }`}
                   >
-                    Sem {idx + 1} <span className="hidden opacity-80 xl:inline">({label})</span>
+                    Sem {idx + 1} <span className="hidden opacity-80 2xl:inline">({label})</span>
                   </button>
                 )
               })}
             </div>
           </div>
 
-          <section className="grid grid-cols-1 gap-3 md:grid-cols-7">
+          <section className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-7 lg:gap-2 xl:gap-3">
             {weekCells.map((cell) => {
               const dayRems = remindersByDate.get(cell.iso) ?? []
               const entry = agenda[cell.iso]
@@ -1109,9 +1114,9 @@ export default function AgendaPage(): React.JSX.Element {
                     if (dragOverIso === cell.iso) setDragOverIso(null)
                   }}
                   onDrop={(e) => handleDropReminder(e, cell.iso)}
-                  className={`glass flex min-h-96 flex-col p-3 transition ${
+                  className={`glass flex min-h-96 min-w-0 flex-col overflow-hidden p-2 transition lg:p-2.5 xl:p-3 ${
                     cell.isToday
-                      ? 'border-accent-strong ring-1 ring-accent-strong'
+                      ? 'border-accent bg-accent-soft/30 ring-2 ring-accent/60 shadow-sm'
                       : selectedIso === cell.iso
                         ? 'border-accent/80'
                         : ''
@@ -1119,49 +1124,55 @@ export default function AgendaPage(): React.JSX.Element {
                     !visibleBySearch ? 'opacity-35' : ''
                   }`}
                 >
-                  <div className="mb-2 flex items-center justify-between border-b border-line/60 pb-2">
-                    <div>
-                      <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">
-                        {WEEKDAY_SHORT[cell.weekdayIdx]}
-                      </p>
-                      <p className="flex items-center gap-1.5 text-lg font-bold text-ink">
-                        <span>{cell.day}</span>
-                        <span className="text-xs font-normal text-muted">
-                          {MONTH_NAMES[cell.month].slice(0, 3)}
+                  <div className="mb-2 border-b border-line/60 pb-2">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <span className="text-[10px] font-semibold tracking-wide text-muted uppercase xl:text-[11px]">
+                          {WEEKDAY_SHORT[cell.weekdayIdx]}
                         </span>
                         {cell.isToday && (
-                          <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-bg">
+                          <span className="rounded-full bg-accent px-1.5 py-0.2 text-[9px] font-bold text-bg shadow-2xs uppercase tracking-wide">
                             Hoy
                           </span>
                         )}
-                      </p>
+                      </span>
+                      <div className="flex shrink-0 items-center gap-0.5 xl:gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedIso(cell.iso)
+                            setQuickExamOpenFor(cell.iso)
+                          }}
+                          title="Añadir examen o recordatorio"
+                          className="rounded-md bg-accent-soft p-1 text-accent-strong transition hover:bg-accent hover:text-bg xl:rounded-lg xl:p-1.5"
+                        >
+                          <GraduationCap size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedIso(cell.iso)
+                            setDetailIso(cell.iso)
+                          }}
+                          title="Abrir vista completa del día"
+                          className="rounded-md bg-surface p-1 text-muted transition hover:text-ink xl:rounded-lg xl:p-1.5"
+                        >
+                          <Expand size={12} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setSelectedIso(cell.iso)
-                          setQuickExamOpenFor(cell.iso)
-                        }}
-                        title="Añadir examen o recordatorio"
-                        className="rounded-lg bg-accent-soft p-1.5 text-accent-strong transition hover:bg-accent hover:text-bg"
+                    <p className="mt-0.5 flex items-baseline gap-1 text-base font-bold xl:text-lg">
+                      <span
+                        className={cell.isToday ? 'font-extrabold text-accent-strong' : 'text-ink'}
                       >
-                        <GraduationCap size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setSelectedIso(cell.iso)
-                          setDetailIso(cell.iso)
-                        }}
-                        title="Abrir vista completa del día"
-                        className="rounded-lg bg-surface p-1.5 text-muted transition hover:text-ink"
-                      >
-                        <Expand size={13} />
-                      </button>
-                    </div>
+                        {cell.day}
+                      </span>
+                      <span className="text-[11px] font-normal text-muted">
+                        {MONTH_NAMES[cell.month].slice(0, 3)}
+                      </span>
+                    </p>
                   </div>
 
                   {studied > 0 && (
@@ -1379,7 +1390,7 @@ export default function AgendaPage(): React.JSX.Element {
                       isDragTarget
                         ? 'border-accent ring-2 ring-accent bg-accent-soft/35'
                         : cell.isToday
-                          ? 'border-accent-strong bg-accent-soft/20'
+                          ? 'border-accent ring-2 ring-accent/60 bg-accent-soft/30 shadow-sm'
                           : selectedIso === cell.iso
                             ? 'border-accent/80 bg-surface-strong/80'
                             : 'border-line/70 bg-surface-strong/60 hover:border-accent/50'
@@ -1391,7 +1402,7 @@ export default function AgendaPage(): React.JSX.Element {
                         <span
                           className={`flex h-8 w-8 items-center justify-center rounded-xl text-sm font-bold ${
                             cell.isToday
-                              ? 'bg-accent text-bg'
+                              ? 'bg-accent text-bg shadow-xs ring-2 ring-accent/30'
                               : cell.isWeekend
                                 ? 'bg-accent-soft/60 text-accent-strong'
                                 : 'bg-surface text-ink'
@@ -1404,7 +1415,9 @@ export default function AgendaPage(): React.JSX.Element {
                             {WEEKDAY_SHORT[cell.weekdayIdx]}
                           </p>
                           {cell.isToday && (
-                            <span className="text-[10px] font-bold text-accent-strong">Hoy</span>
+                            <span className="rounded-full bg-accent px-1.5 py-0.2 text-[9px] font-bold text-bg uppercase shadow-2xs">
+                              Hoy
+                            </span>
                           )}
                         </div>
                       </div>

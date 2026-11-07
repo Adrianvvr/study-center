@@ -153,9 +153,13 @@ export default function AppLayout(): React.JSX.Element {
       {/* Velo para que el fondo no reste legibilidad */}
       <div className="pointer-events-none absolute inset-0 bg-bg/40" />
       {!focus && <Sidebar page={page} onNavigate={navigate} onHelp={() => setHelpOpen(true)} />}
-      <main className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
+      <main className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
         {!focus && (
-          <div className={`mx-auto ${page === 'agenda' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+          <div
+            className={`mx-auto ${
+              page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
+            }`}
+          >
             <ExamBanner onOpenAgenda={() => navigate('agenda')} />
           </div>
         )}
@@ -166,7 +170,9 @@ export default function AppLayout(): React.JSX.Element {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className={`mx-auto h-full ${page === 'agenda' ? 'max-w-7xl' : 'max-w-4xl'}`}
+            className={`mx-auto h-full ${
+              page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
+            }`}
           >
             <Suspense
               fallback={

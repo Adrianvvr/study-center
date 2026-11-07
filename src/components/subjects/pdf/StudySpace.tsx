@@ -36,7 +36,7 @@ export default function StudySpace({
 }): React.JSX.Element {
   const [docs, setDocs] = useState<PdfDocMeta[]>([])
   const [activeId, setActiveId] = useState<string | null>(initialDocId)
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1000)
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1150)
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -219,10 +219,10 @@ export default function StudySpace({
         <aside
           inert={!sidebarOpen}
           aria-hidden={!sidebarOpen}
-          style={{ width: sidebarOpen ? 288 : 0 }}
+          style={{ width: sidebarOpen ? 248 : 0 }}
           className="shrink-0 overflow-hidden border-r border-line/60 bg-surface-strong/40 transition-[width] duration-200"
         >
-          <div className="flex h-full w-72 flex-col">
+          <div className="flex h-full w-62 flex-col">
             <div className="space-y-3 p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Documentos</h2>

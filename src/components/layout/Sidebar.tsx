@@ -98,8 +98,8 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
 
   return (
     <aside
-      className={`glass m-2 mr-0 flex shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:p-3 ${
-        compact ? 'w-[72px] items-center' : 'w-[72px] items-center lg:w-56 lg:items-stretch'
+      className={`glass m-2 mr-0 flex shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:p-2.5 xl:p-3 ${
+        compact ? 'w-[72px] items-center' : 'w-[72px] items-center lg:w-48 lg:items-stretch xl:w-56'
       }`}
     >
       <div className="mb-4 flex items-center gap-2.5 px-2 pt-2 text-accent-strong">

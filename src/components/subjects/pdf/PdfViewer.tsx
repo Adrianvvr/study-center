@@ -1043,7 +1043,9 @@ export default function PdfViewer({
             title="Subir imagen a la página actual (también Ctrl+V o clic derecho → pegar)"
             className={`${btn(false)} disabled:opacity-40`}
           >
-            <ImagePlus size={15} /> Subir imagen
+            <ImagePlus size={15} />
+            <span className="hidden xl:inline">Subir </span>
+            <span>imagen</span>
           </button>
 
           <button
@@ -1053,7 +1055,9 @@ export default function PdfViewer({
             title="Añadir una página en blanco justo debajo de la página actual"
             className={`${btn(false)} disabled:opacity-40`}
           >
-            <FilePlus size={15} /> Añadir pág. en blanco
+            <FilePlus size={15} />
+            <span className="hidden xl:inline">Añadir pág. en blanco</span>
+            <span className="xl:hidden">+ Pág. blanco</span>
           </button>
 
           <span className="mx-1 h-5 w-px bg-line" />
@@ -1139,7 +1143,9 @@ export default function PdfViewer({
               title="Borrar todas las anotaciones de esta página"
               className={`${btn(false)} disabled:opacity-40`}
             >
-              <Eraser size={15} /> Borrar anotaciones
+              <Eraser size={15} />
+              <span className="hidden xl:inline">Borrar anotaciones</span>
+              <span className="xl:hidden">Limpiar</span>
             </button>
             {currentSpec?.kind === 'blank' && (
               <button
@@ -1148,7 +1154,9 @@ export default function PdfViewer({
                 title="Eliminar esta página en blanco del documento"
                 className="flex items-center gap-1 rounded-lg bg-red-500/15 px-2 py-1.5 text-xs font-medium text-red-400 transition hover:bg-red-500 hover:text-white"
               >
-                <Trash2 size={14} /> Eliminar pág. en blanco
+                <Trash2 size={14} />
+                <span className="hidden xl:inline">Eliminar pág. en blanco</span>
+                <span className="xl:hidden">Quitar pág.</span>
               </button>
             )}
           </span>

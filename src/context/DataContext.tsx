@@ -117,7 +117,7 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
             if (s.id !== id) return s
             const p = typeof patch === 'function' ? patch(normalizeSubject(s)) : patch
             const updated = { ...s, ...p }
-            if ('topics' in p) {
+            if ('topics' in p || 'targetVueltas' in p) {
               updated.progress = subjectProgress(updated)
             }
             return updated

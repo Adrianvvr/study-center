@@ -170,6 +170,8 @@ export interface Subject {
   stages?: Stage[]
   practice?: PracticeAttempt[]
   quickNotes?: QuickNote[]
+  /** Objetivo de vueltas al temario para calcular progreso (por defecto 1) */
+  targetVueltas?: number
 }
 
 export interface Note {

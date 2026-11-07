@@ -19,13 +19,15 @@ import type { TopicPhases } from '../../shared/types'
 interface TopicChecklistProps {
   subject: FullSubject
   onUpdateTopics: (topics: FullSubject['topics']) => void
+  onUpdateTargetVueltas?: (target: number) => void
 }
 
 type TopicFilter = 'all' | 'pending' | 'inProgress' | 'completed'
 
 export default function TopicChecklist({
   subject,
-  onUpdateTopics
+  onUpdateTopics,
+  onUpdateTargetVueltas
 }: TopicChecklistProps): React.JSX.Element {
   const [newTitle, setNewTitle] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -37,6 +39,7 @@ export default function TopicChecklist({
 
   const topics = subject.topics
   const counts = topicCounts(subject)
+  const targetVueltas = Math.max(1, subject.targetVueltas ?? 1)
 
   const makeTopic = (title: string): FullSubject['topics'][number] => ({
     id: crypto.randomUUID(),
@@ -109,15 +112,29 @@ export default function TopicChecklist({
   const handleToggleFullTopic = (topicId: string): void => {
     const updated = topics.map((t) => {
       if (t.id !== topicId) return t
-      const isComplete = topicCompletedPhases(t) === 3
-      const nextState = !isComplete
+      const rev = t.reviews ?? 0
+      const isComplete =
+        rev >= targetVueltas || (targetVueltas === 1 && topicCompletedPhases(t) === 3)
+      if (isComplete) {
+        return {
+          ...t,
+          status: 'todo' as const,
+          reviews: 0,
+          phases: {
+            read: false,
+            summary: false,
+            reviewed: false
+          }
+        }
+      }
       return {
         ...t,
-        status: nextState ? ('done' as const) : ('todo' as const),
+        status: 'done' as const,
+        reviews: Math.max(rev, targetVueltas),
         phases: {
-          read: nextState,
-          summary: nextState,
-          reviewed: nextState
+          read: true,
+          summary: true,
+          reviewed: true
         }
       }
     })
@@ -128,10 +145,12 @@ export default function TopicChecklist({
     const updated = topics.map((t) => {
       if (t.id !== topicId) return t
       const nextRev = Math.max(0, (t.reviews ?? 0) + delta)
+      const meetsTarget = nextRev >= targetVueltas
       return {
         ...t,
         reviews: nextRev,
-        phases: nextRev > 0 && !t.phases.reviewed ? { ...t.phases, reviewed: true } : t.phases
+        phases: nextRev > 0 ? { read: true, summary: true, reviewed: true } : t.phases,
+        status: meetsTarget ? ('done' as const) : nextRev > 0 ? ('doing' as const) : t.status
       }
     })
     onUpdateTopics(updated)
@@ -156,39 +175,77 @@ export default function TopicChecklist({
   }
 
   const visibleTopics = topics.filter((t) => {
+    const rev = t.reviews ?? 0
     const c = topicCompletedPhases(t)
-    if (filter === 'completed') return c === 3
-    if (filter === 'inProgress') return c > 0 && c < 3
-    if (filter === 'pending') return c === 0
+    const isCompleted = rev >= targetVueltas || (targetVueltas === 1 && c === 3)
+    const isInProgress = !isCompleted && (rev > 0 || c > 0)
+    if (filter === 'completed') return isCompleted
+    if (filter === 'inProgress') return isInProgress
+    if (filter === 'pending') return !isCompleted && !isInProgress
     return true
   })
 
   return (
     <section className="glass space-y-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">Planificación y Temario</h2>
           <p className="text-xs text-muted">
-            Avanza por fases (Leído, Resumen, Repasado) o marca un tema como Dominado en 1 clic.
+            Define tu objetivo de vueltas. Cada tema calculará su porcentaje y estado en función a
+            las que lleves.
           </p>
         </div>
-        {counts.total > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="rounded-lg bg-accent-soft px-2.5 py-1 font-semibold text-accent-strong">
-              ✓ {counts.completed}/{counts.total} dominados
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Selector interactivo de objetivo de vueltas */}
+          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs shadow-2xs">
+            <span className="font-semibold text-ink">🎯 Objetivo:</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onUpdateTargetVueltas?.(Math.max(1, targetVueltas - 1))}
+                disabled={targetVueltas <= 1}
+                aria-label="Disminuir objetivo de vueltas"
+                title="Disminuir objetivo de vueltas"
+                className="rounded-md border border-line/60 bg-surface-strong p-1 text-muted transition hover:bg-accent-soft hover:text-ink disabled:opacity-30"
+              >
+                <Minus size={12} />
+              </button>
+              <span className="min-w-6 text-center font-bold text-accent-strong">
+                {targetVueltas}
+              </span>
+              <button
+                type="button"
+                onClick={() => onUpdateTargetVueltas?.(Math.min(20, targetVueltas + 1))}
+                aria-label="Aumentar objetivo de vueltas"
+                title="Aumentar objetivo de vueltas"
+                className="rounded-md border border-line/60 bg-surface-strong p-1 text-muted transition hover:bg-accent-soft hover:text-ink"
+              >
+                <Plus size={12} />
+              </button>
+            </div>
+            <span className="text-[11px] text-muted">
+              {targetVueltas === 1 ? 'vuelta' : 'vueltas'}
             </span>
-            {counts.inProgress > 0 && (
-              <span className="rounded-lg bg-surface-strong px-2.5 py-1 text-muted">
-                {counts.inProgress} en curso
-              </span>
-            )}
-            {counts.totalReviews > 0 && (
-              <span className="rounded-lg bg-surface-strong px-2.5 py-1 text-muted">
-                🔁 {counts.totalReviews} {counts.totalReviews === 1 ? 'vuelta' : 'vueltas'}
-              </span>
-            )}
           </div>
-        )}
+
+          {counts.total > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="rounded-lg bg-accent-soft px-2.5 py-1 font-semibold text-accent-strong">
+                ✓ {counts.completed}/{counts.total} completados
+              </span>
+              {counts.inProgress > 0 && (
+                <span className="rounded-lg bg-surface-strong px-2.5 py-1 text-muted">
+                  {counts.inProgress} en curso
+                </span>
+              )}
+              <span className="rounded-lg bg-surface-strong px-2.5 py-1 font-medium text-ink">
+                🔁 {counts.totalReviews}/{counts.totalTargetVueltas} vueltas (
+                {counts.vueltasProgressPct}%)
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Formulario para añadir nuevo tema o pegar varios de golpe */}
@@ -341,18 +398,29 @@ export default function TopicChecklist({
         <ul className="space-y-2.5">
           {visibleTopics.map((t) => {
             const index = topics.findIndex((x) => x.id === t.id)
-            const completedCount = topicCompletedPhases(t)
-            const isFull = completedCount === 3
-            const topicPct = Math.round((completedCount / 3) * 100)
-            const reviews = t.reviews ?? 0
+            const completedPhases = topicCompletedPhases(t)
+            const rev = t.reviews ?? 0
+            const isTargetMet =
+              rev >= targetVueltas || (targetVueltas === 1 && completedPhases === 3)
+
+            let topicPct = 0
+            if (rev >= targetVueltas) {
+              topicPct = 100
+            } else if (rev > 0) {
+              topicPct = Math.min(100, Math.round((rev / targetVueltas) * 100))
+            } else if (completedPhases === 3) {
+              topicPct = Math.min(100, Math.round((1 / targetVueltas) * 100))
+            } else if (completedPhases > 0) {
+              topicPct = Math.min(100, Math.round((completedPhases / 3 / targetVueltas) * 100))
+            }
 
             return (
               <li
                 key={t.id}
                 className={`group rounded-xl border p-3 transition ${
-                  isFull
+                  isTargetMet
                     ? 'border-accent/60 bg-accent-soft/25'
-                    : completedCount > 0
+                    : rev > 0 || completedPhases > 0
                       ? 'border-line bg-surface-strong/80'
                       : 'border-line/70 bg-surface-strong/50 hover:bg-surface-strong'
                 }`}
@@ -363,17 +431,17 @@ export default function TopicChecklist({
                       type="button"
                       onClick={() => handleToggleFullTopic(t.id)}
                       title={
-                        isFull
-                          ? 'Desmarcar tema completo'
-                          : 'Marcar tema como 100% dominado en 1 clic'
+                        isTargetMet
+                          ? 'Desmarcar tema y reiniciar vueltas'
+                          : `Marcar objetivo cumplido (${targetVueltas} ${targetVueltas === 1 ? 'vuelta' : 'vueltas'})`
                       }
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-semibold transition ${
-                        isFull
+                        isTargetMet
                           ? 'bg-accent text-bg shadow-xs'
                           : 'bg-accent-soft text-accent-strong hover:bg-accent hover:text-bg'
                       }`}
                     >
-                      {isFull ? <Check size={13} strokeWidth={3} /> : index + 1}
+                      {isTargetMet ? <Check size={13} strokeWidth={3} /> : index + 1}
                     </button>
 
                     {editingId === t.id ? (
@@ -429,24 +497,24 @@ export default function TopicChecklist({
                       type="button"
                       onClick={() => handleToggleFullTopic(t.id)}
                       title={
-                        isFull
+                        isTargetMet
                           ? 'Volver a pendiente'
-                          : 'Marcar las 3 fases como completadas de golpe'
+                          : `Marcar objetivo cumplido (${targetVueltas} ${targetVueltas === 1 ? 'vuelta' : 'vueltas'})`
                       }
                       className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
-                        isFull
-                          ? 'bg-accent text-bg'
-                          : completedCount > 0
+                        isTargetMet
+                          ? 'bg-accent text-bg shadow-2xs'
+                          : rev > 0 || completedPhases > 0
                             ? 'bg-accent-soft text-accent-strong hover:bg-accent hover:text-bg'
                             : 'bg-line/50 text-muted hover:bg-accent-soft hover:text-accent-strong'
                       }`}
                     >
                       <CheckCircle2 size={11} />
                       <span>
-                        {isFull
-                          ? 'Dominado (100%)'
-                          : completedCount > 0
-                            ? `En curso (${topicPct}%)`
+                        {isTargetMet
+                          ? `Objetivo cumplido (${rev >= targetVueltas ? rev : targetVueltas}/${targetVueltas})`
+                          : rev > 0 || completedPhases > 0
+                            ? `En curso (${topicPct}% · ${rev}/${targetVueltas})`
                             : 'Pendiente'}
                       </span>
                     </button>
@@ -497,18 +565,26 @@ export default function TopicChecklist({
                   </div>
 
                   {/* Contador de vueltas de estudio */}
-                  <div className="flex items-center gap-1 rounded-lg border border-line/70 bg-surface px-2 py-0.5 text-[11px] text-muted">
+                  <div
+                    className={`flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] transition ${
+                      rev >= targetVueltas
+                        ? 'border-accent bg-accent-soft/40 font-semibold text-accent-strong shadow-2xs'
+                        : 'border-line/70 bg-surface text-muted'
+                    }`}
+                  >
                     <span>Vueltas:</span>
                     <button
                       type="button"
                       onClick={() => handleStepReviews(t.id, -1)}
-                      disabled={reviews <= 0}
+                      disabled={rev <= 0}
                       aria-label="Restar vuelta de repaso"
                       className="rounded p-0.5 hover:bg-accent-soft hover:text-ink disabled:opacity-30"
                     >
                       <Minus size={11} />
                     </button>
-                    <strong className="min-w-4 text-center text-ink">{reviews}</strong>
+                    <strong className="min-w-6 text-center text-ink">
+                      {rev}/{targetVueltas}
+                    </strong>
                     <button
                       type="button"
                       onClick={() => handleStepReviews(t.id, 1)}

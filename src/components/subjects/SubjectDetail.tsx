@@ -291,7 +291,9 @@ export default function SubjectDetail({
           <div className="flex min-w-56 flex-col gap-1.5 md:items-end">
             <div className="flex w-full items-baseline justify-between gap-3">
               <span className="text-xs font-medium text-muted">
-                {counts.total > 0 ? 'Dominio del temario' : 'Progreso general'}
+                {counts.total > 0
+                  ? `Dominio (${counts.targetVueltas} ${counts.targetVueltas === 1 ? 'vuelta obj.' : 'vueltas obj.'})`
+                  : 'Progreso general'}
               </span>
               <span className="text-2xl font-bold tabular-nums" style={{ color: subject.color }}>
                 {subject.progress}%
@@ -307,7 +309,7 @@ export default function SubjectDetail({
                       width: `${Math.round((counts.completed / counts.total) * 100)}%`,
                       backgroundColor: subject.color
                     }}
-                    title={`${counts.completed} temas dominados`}
+                    title={`${counts.completed} temas con objetivo cumplido`}
                   />
                   <div
                     className="h-full opacity-45 transition-all duration-500"
@@ -320,15 +322,19 @@ export default function SubjectDetail({
                 </div>
                 <div className="flex flex-wrap gap-2 text-[11px] text-muted">
                   <span>
-                    📖 {counts.readCount}/{counts.total}
+                    🔁 {counts.totalReviews}/{counts.totalTargetVueltas} vueltas
                   </span>
                   <span>·</span>
                   <span>
-                    📝 {counts.summaryCount}/{counts.total}
+                    ✓ {counts.completed}/{counts.total} listos
                   </span>
                   <span>·</span>
                   <span>
-                    🔁 {counts.reviewedCount}/{counts.total}
+                    📖 {counts.readCount}/{counts.total} leídos
+                  </span>
+                  <span>·</span>
+                  <span>
+                    📝 {counts.summaryCount}/{counts.total} resúmenes
                   </span>
                 </div>
               </>
@@ -426,6 +432,7 @@ export default function SubjectDetail({
         <TopicChecklist
           subject={subject}
           onUpdateTopics={(newTopics) => updateSubject(subject.id, { topics: newTopics })}
+          onUpdateTargetVueltas={(target) => updateSubject(subject.id, { targetVueltas: target })}
         />
       )}
 
@@ -613,14 +620,14 @@ function SectionNavCard({
       type="button"
       onClick={onClick}
       style={active ? { borderColor: accentColor } : undefined}
-      className={`flex items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+      className={`flex min-w-0 items-center gap-2 rounded-2xl border p-2.5 text-left transition lg:gap-2.5 lg:p-3 ${
         active
           ? 'border-2 bg-surface-strong shadow-sm'
           : 'border-line/70 bg-surface/75 hover:bg-surface-strong'
       }`}
     >
       <span
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl lg:h-8 lg:w-8 ${
           active ? 'text-gray-900' : 'bg-accent-soft text-accent-strong'
         }`}
         style={active ? { backgroundColor: accentColor } : undefined}
@@ -631,7 +638,7 @@ function SectionNavCard({
         <span className="flex items-center justify-between gap-1">
           <span className="truncate text-xs font-bold text-ink sm:text-sm">{label}</span>
           {badge !== undefined && badge > 0 && (
-            <span className="rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-bold text-accent-strong">
+            <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-bold text-accent-strong">
               {badge}
             </span>
           )}
