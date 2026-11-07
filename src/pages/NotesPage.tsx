@@ -77,6 +77,13 @@ export default function NotesPage({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar en tus notas…"
+            aria-label="Buscar en tus notas"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.stopPropagation()
+                setQuery('')
+              }
+            }}
             className="w-full rounded-lg border border-line bg-surface-strong py-1.5 pr-7 pl-8 text-sm outline-none focus:border-accent"
           />
           {query && (
@@ -98,7 +105,7 @@ export default function NotesPage({
             setSelectedId(null)
           }}
           aria-label="Filtrar por asignatura"
-          className="rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-sm outline-none"
+          className="rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-sm outline-none focus:border-accent"
         >
           <option value="all">Todas las asignaturas</option>
           <option value="none">Sin asignatura</option>
@@ -112,7 +119,9 @@ export default function NotesPage({
         <ul className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1">
           {visible.length === 0 && (
             <li className="py-6 text-center text-xs text-muted">
-              {query ? 'Ninguna nota coincide con la búsqueda' : 'Aún no hay notas aquí'}
+              {query
+                ? 'Ninguna nota coincide con la búsqueda'
+                : 'Aún no hay notas aquí. Pulsa «Nueva» para crear una.'}
             </li>
           )}
           {visible.map((n) => {
@@ -124,6 +133,7 @@ export default function NotesPage({
                 <button
                   type="button"
                   onClick={() => setSelectedId(n.id)}
+                  aria-current={isSelected ? 'true' : undefined}
                   className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
                     isSelected ? 'bg-accent-soft shadow-2xs' : 'hover:bg-accent-soft/50'
                   }`}

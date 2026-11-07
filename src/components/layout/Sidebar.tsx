@@ -47,6 +47,7 @@ function SidebarPomodoro({
         <button
           type="button"
           onClick={onOpenPomodoro}
+          aria-label={`Abrir Pomodoro. ${phaseLabel}, quedan ${mm}:${ss}${subject ? `, ${subject.name}` : ''}`}
           title={`${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''} (clic para abrir Pomodoro)`}
           className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left ${
             compact ? 'justify-center' : 'justify-center lg:justify-start'
@@ -114,13 +115,15 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
       </div>
 
       <nav className="flex flex-col gap-1" aria-label="Navegación principal">
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        {NAV_ITEMS.map(({ id, label, icon: Icon }, i) => {
           const active = page === id
           return (
             <button
               key={id}
               onClick={() => onNavigate(id)}
-              title={label}
+              title={`${label} (Ctrl+${i + 1})`}
+              aria-label={label}
+              aria-keyshortcuts={`Control+${i + 1}`}
               aria-current={active ? 'page' : undefined}
               className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
                 active ? 'text-accent-strong' : 'text-muted hover:text-ink'
@@ -145,7 +148,9 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
 
         <button
           onClick={onHelp}
-          title="Atajos de teclado (?)"
+          title="Atajos de teclado (? o F1)"
+          aria-label="Atajos de teclado"
+          aria-keyshortcuts="F1"
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:text-ink ${
             compact ? 'justify-center' : 'justify-center lg:justify-start'
           }`}

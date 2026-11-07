@@ -1,7 +1,8 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, Sparkles, Star } from 'lucide-react'
 import { usePomodoro } from '../../context/PomodoroContext'
+import { useDialogA11y } from '../../hooks/useDialogA11y'
 
 const MESSAGES = [
   '¡Sesión completada! Lo estás haciendo genial 🌸',
@@ -14,6 +15,8 @@ const ICONS = [Sparkles, Star, Heart]
 /** Animación de recompensa al terminar una sesión de estudio. */
 export default function RewardOverlay(): React.JSX.Element {
   const { rewardVisible, rewardId, sessions, dismissReward } = usePomodoro()
+  const panelRef = useRef<HTMLDivElement>(null)
+  useDialogA11y(rewardVisible, dismissReward, panelRef)
 
   useEffect(() => {
     if (!rewardVisible) return
@@ -54,6 +57,7 @@ export default function RewardOverlay(): React.JSX.Element {
           {particles.map(({ i, x, y, rotate, size, Icon, delay }) => (
             <motion.span
               key={i}
+              aria-hidden
               className="absolute text-accent-strong"
               initial={{ x: 0, y: 0, scale: 0, opacity: 1 }}
               animate={{ x, y: [0, y, y + 120], scale: [0, 1, 0.8], rotate, opacity: [1, 1, 0] }}
@@ -64,10 +68,21 @@ export default function RewardOverlay(): React.JSX.Element {
           ))}
 
           <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sesión completada"
+            tabIndex={-1}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                dismissReward()
+              }
+            }}
             initial={{ scale: 0.6, y: 30, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             transition={{ type: 'spring', stiffness: 260, damping: 18 }}
-            className="glass relative max-w-sm space-y-3 p-8 text-center shadow-2xl"
+            className="glass relative max-w-sm space-y-3 p-8 text-center shadow-2xl outline-none"
           >
             <motion.div
               animate={{ rotate: [0, -12, 12, -8, 8, 0], scale: [1, 1.15, 1] }}
@@ -80,7 +95,7 @@ export default function RewardOverlay(): React.JSX.Element {
             <p className="text-sm text-muted">
               {sessions} {sessions === 1 ? 'sesión completada' : 'sesiones completadas'} hoy
             </p>
-            <p className="text-xs text-muted/80">Toca para continuar</p>
+            <p className="text-xs text-muted/80">Toca o pulsa Esc para continuar</p>
           </motion.div>
         </motion.div>
       )}

@@ -767,6 +767,18 @@ export default function PdfViewer({
     return () => clearTimeout(t)
   }, [notice])
 
+  useEffect(() => {
+    if (!menu) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setMenu(null)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [menu])
+
   const insertImage = useCallback(
     async (source: Blob | string): Promise<void> => {
       const img = await readImage(source)
@@ -1069,6 +1081,7 @@ export default function PdfViewer({
                 type="button"
                 onClick={() => setColor(c)}
                 aria-label={`Color ${c}`}
+                aria-pressed={color === c}
                 style={{ background: c }}
                 className={`h-5 w-5 rounded-full transition hover:scale-110 ${
                   color === c
@@ -1089,6 +1102,7 @@ export default function PdfViewer({
                 onClick={() => setSizeIdx(i)}
                 title={`Grosor / tamaño ${i + 1}`}
                 aria-label={`Grosor ${i + 1}`}
+                aria-pressed={sizeIdx === i}
                 className={`flex h-7 w-7 items-center justify-center rounded-lg ${
                   sizeIdx === i ? 'bg-accent-soft' : 'hover:bg-accent-soft/50'
                 }`}

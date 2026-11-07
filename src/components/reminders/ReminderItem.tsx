@@ -67,7 +67,10 @@ export default function ReminderItem({
     >
       <button
         onClick={() => updateReminder(r.id, { done: !r.done })}
-        aria-label={r.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
+        aria-label={
+          r.done ? `Marcar "${r.title}" como pendiente` : `Marcar "${r.title}" como hecho`
+        }
+        aria-pressed={r.done}
         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition hover:scale-110 ${
           r.done ? 'border-accent bg-accent text-bg' : 'border-line hover:border-accent'
         }`}
@@ -137,13 +140,13 @@ export default function ReminderItem({
           </p>
         )}
       </div>
-      <div className="flex gap-1.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+      <div className="flex gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
         {!r.done && r.date && !r.isExam && (
           <button
             onClick={snooze}
             aria-label="Posponer un día"
             title="Posponer un día"
-            className="text-muted hover:text-ink"
+            className="rounded p-1 text-muted hover:bg-accent-soft hover:text-ink"
           >
             <AlarmClockPlus size={14} />
           </button>
@@ -152,7 +155,7 @@ export default function ReminderItem({
           onClick={() => setEditing(true)}
           aria-label="Editar"
           title="Editar"
-          className="text-muted hover:text-ink"
+          className="rounded p-1 text-muted hover:bg-accent-soft hover:text-ink"
         >
           <Pencil size={14} />
         </button>
@@ -160,7 +163,7 @@ export default function ReminderItem({
           onClick={() => deleteReminder(r.id)}
           aria-label="Eliminar"
           title="Eliminar"
-          className="text-muted hover:text-ink"
+          className="rounded p-1 text-muted hover:bg-accent-soft hover:text-red-500"
         >
           <Trash2 size={14} />
         </button>

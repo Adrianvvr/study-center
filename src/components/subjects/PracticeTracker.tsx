@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { Award, Calendar, CheckCircle2, ChevronUp, Plus, Trash2, TrendingUp } from 'lucide-react'
 import type { PracticeAttempt } from '../../shared/types'
 import { formatFullDate, localDateStr } from '../../lib/dates'
@@ -17,6 +17,7 @@ export default function PracticeTracker({
   const [date, setDate] = useState(localDateStr())
   const [score, setScore] = useState('')
   const [max, setMax] = useState('10')
+  const fieldId = useId()
 
   const stats = useMemo(() => practiceStats(practice), [practice])
   const sortedPractice = useMemo(() => sortPracticeAttempts(practice), [practice])
@@ -76,6 +77,7 @@ export default function PracticeTracker({
           <button
             type="button"
             onClick={() => setFormOpen((o) => !o)}
+            aria-expanded={formOpen}
             className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-medium text-bg transition hover:opacity-90"
           >
             {formOpen ? <ChevronUp size={14} /> : <Plus size={14} />}
@@ -134,8 +136,11 @@ export default function PracticeTracker({
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs text-muted">Fecha del intento</label>
+              <label htmlFor={`${fieldId}-date`} className="mb-1 block text-xs text-muted">
+                Fecha del intento
+              </label>
               <input
+                id={`${fieldId}-date`}
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
@@ -143,8 +148,11 @@ export default function PracticeTracker({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Nota obtenida (opcional)</label>
+              <label htmlFor={`${fieldId}-score`} className="mb-1 block text-xs text-muted">
+                Nota obtenida (opcional)
+              </label>
               <input
+                id={`${fieldId}-score`}
                 type="number"
                 step="0.01"
                 min="0"
@@ -156,8 +164,11 @@ export default function PracticeTracker({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs text-muted">Nota máxima</label>
+              <label htmlFor={`${fieldId}-max`} className="mb-1 block text-xs text-muted">
+                Nota máxima
+              </label>
               <input
+                id={`${fieldId}-max`}
                 type="number"
                 step="0.1"
                 min="1"

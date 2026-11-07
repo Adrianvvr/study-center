@@ -74,15 +74,17 @@ export default function SubjectsPage({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Nueva asignatura (p. ej. Anatomía, Matemáticas, Derecho...)"
+          aria-label="Nombre de la nueva asignatura"
           className="min-w-48 flex-1 rounded-lg border border-line bg-surface-strong px-3 py-2 text-sm outline-none focus:border-accent"
         />
-        <div className="flex gap-2">
+        <div className="flex gap-2" role="group" aria-label="Color de la asignatura">
           {COLORS.map((c) => (
             <button
               type="button"
               key={c}
               onClick={() => setColor(c)}
               aria-label={`Color ${c}`}
+              aria-pressed={color === c}
               style={{ background: c }}
               className={`h-6 w-6 rounded-full transition hover:scale-110 ${
                 color === c ? 'ring-2 ring-accent-strong ring-offset-2 ring-offset-transparent' : ''
@@ -92,7 +94,9 @@ export default function SubjectsPage({
         </div>
         <button
           type="submit"
-          className="flex items-center gap-1 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-bg transition hover:opacity-90"
+          disabled={!name.trim()}
+          title={name.trim() ? undefined : 'Escribe un nombre para añadir la asignatura'}
+          className="flex items-center gap-1 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-bg transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={16} /> Añadir
         </button>
@@ -112,6 +116,17 @@ export default function SubjectsPage({
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             onClick={() => setSelectedState({ subjectId: s.id })}
+            onKeyDown={(e) => {
+              // Solo cuando el foco está en la tarjeta (no en el botón de eliminar)
+              if (e.target !== e.currentTarget) return
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                setSelectedState({ subjectId: s.id })
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label={`Abrir ${s.name} (${s.progress}% de progreso)`}
             className="glass group relative flex cursor-pointer flex-col justify-between gap-4 overflow-hidden p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-lg"
           >
             {/* Barra superior de color */}
@@ -137,7 +152,7 @@ export default function SubjectsPage({
                   onClick={(e) => remove(e, s.id, s.name)}
                   aria-label="Eliminar asignatura"
                   title="Eliminar asignatura"
-                  className="rounded-lg p-1 text-muted opacity-0 transition group-hover:opacity-100 hover:text-red-400"
+                  className="rounded-lg p-1 text-muted opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100"
                 >
                   <Trash2 size={15} />
                 </button>

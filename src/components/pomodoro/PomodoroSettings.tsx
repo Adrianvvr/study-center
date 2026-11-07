@@ -49,6 +49,7 @@ export default function PomodoroSettings(): React.JSX.Element {
               <button
                 key={p.label}
                 type="button"
+                aria-pressed={active}
                 onClick={() => {
                   setDrafts({})
                   updatePomodoro({

@@ -113,6 +113,7 @@ export default function ReminderForm({
           <button
             key={p.label}
             type="button"
+            aria-pressed={presetActive(p.days)}
             onClick={() => {
               setCustom(false)
               setDate(presetActive(p.days) ? '' : addDays(p.days))
@@ -125,6 +126,7 @@ export default function ReminderForm({
         <button
           type="button"
           onClick={() => setCustom((c) => !c)}
+          aria-expanded={custom}
           aria-label="Elegir fecha"
           title="Elegir fecha (día/mes/año)"
           className={`${chip(custom || isCustomDate)} flex items-center gap-1`}

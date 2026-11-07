@@ -905,6 +905,7 @@ export default function AnnotationLayer({
                   }}
                   rows={1}
                   placeholder="Escribe…"
+                  aria-label="Texto de la anotación"
                   spellCheck={false}
                   style={{ ...typo, pointerEvents: 'auto' }}
                   className={`min-w-28 resize-none rounded border border-dashed border-current bg-white/75 p-0.5 outline-none placeholder:text-black/30 ${

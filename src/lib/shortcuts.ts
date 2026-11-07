@@ -35,7 +35,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ['Ctrl', 'Shift', 'F'], label: 'Modo concentración (activar / salir)' },
       { keys: ['Ctrl', 'Shift', 'T'], label: 'Cambiar tema claro / oscuro' },
-      { keys: ['?'], label: 'Mostrar esta ayuda' },
+      { keys: ['?'], label: 'Mostrar esta ayuda (también F1)' },
       { keys: ['Esc'], label: 'Cerrar ventanas / salir de concentración' }
     ]
   }

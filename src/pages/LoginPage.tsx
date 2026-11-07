@@ -39,6 +39,8 @@ export default function LoginPage(): React.JSX.Element {
           onChange={(e) => setName(e.target.value)}
           maxLength={30}
           placeholder="Tu nombre"
+          aria-label="Tu nombre"
+          autoComplete="given-name"
           className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-center outline-none focus:border-accent"
         />
         <button

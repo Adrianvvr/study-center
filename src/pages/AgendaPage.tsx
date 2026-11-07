@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Bell,
@@ -24,6 +24,7 @@ import type { AgendaTask, Reminder } from '../shared/types'
 import { useData } from '../context/DataContext'
 import { daysLabel, daysLeft, formatFullDate, formatMinutes, localDateStr } from '../lib/dates'
 import { isExamReminder } from '../lib/exams'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 
 type ViewMode = 'month' | 'week' | 'list'
 
@@ -529,7 +530,7 @@ export default function AgendaPage(): React.JSX.Element {
                     }
                   }}
                   aria-label="Año"
-                  className="w-13 bg-transparent text-sm font-bold text-accent-strong outline-none lg:w-15 lg:text-base xl:text-lg"
+                  className="w-13 rounded-sm bg-transparent text-sm font-bold text-accent-strong outline-none focus:bg-accent-soft/50 lg:w-15 lg:text-base xl:text-lg"
                 />
               </div>
               <button
@@ -633,6 +634,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('month')}
                 title="Vista mensual completa"
+                aria-pressed={viewMode === 'month'}
                 className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'month' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
@@ -644,6 +646,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('week')}
                 title="Vista semanal amplia"
+                aria-pressed={viewMode === 'week'}
                 className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'week' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
@@ -655,6 +658,7 @@ export default function AgendaPage(): React.JSX.Element {
                 type="button"
                 onClick={() => setViewMode('list')}
                 title="Vista de lista día a día"
+                aria-pressed={viewMode === 'list'}
                 className={`flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition lg:px-2.5 ${
                   viewMode === 'list' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
                 }`}
@@ -892,7 +896,7 @@ export default function AgendaPage(): React.JSX.Element {
                                 e.stopPropagation()
                                 updateReminder(r.id, { done: !r.done })
                               }}
-                              aria-label={r.done ? 'Marcar pendiente' : 'Marcar completado'}
+                              aria-label={`${r.done ? 'Marcar pendiente' : 'Marcar completado'}: ${r.title}`}
                               className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
                                 r.done
                                   ? 'border-accent bg-accent text-bg'
@@ -940,6 +944,7 @@ export default function AgendaPage(): React.JSX.Element {
                               e.stopPropagation()
                               toggleQuickTask(cell.iso, t.id)
                             }}
+                            aria-pressed={t.done}
                             className={`flex min-w-0 flex-1 items-center gap-1 text-left ${
                               t.done ? 'text-muted line-through' : 'text-ink'
                             }`}
@@ -960,7 +965,8 @@ export default function AgendaPage(): React.JSX.Element {
                               deleteQuickTask(cell.iso, t.id)
                             }}
                             title="Quitar tarea"
-                            className="shrink-0 text-muted opacity-0 transition group-hover/task:opacity-100 hover:text-red-400"
+                            aria-label={`Quitar tarea: ${t.text}`}
+                            className="shrink-0 text-muted opacity-0 transition group-hover/task:opacity-100 hover:text-red-400 focus-visible:opacity-100"
                           >
                             <X size={10} />
                           </button>
@@ -1010,6 +1016,7 @@ export default function AgendaPage(): React.JSX.Element {
                         setQuickTaskDrafts((prev) => ({ ...prev, [cell.iso]: e.target.value }))
                       }
                       placeholder="+ Tarea rápida…"
+                      aria-label={`Añadir tarea rápida el ${formatFullDate(cell.iso)}`}
                       className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10px] text-ink placeholder:text-muted/40 outline-none hover:bg-bg/25 focus:border-line focus:bg-surface-strong"
                     />
                   </form>
@@ -1079,6 +1086,8 @@ export default function AgendaPage(): React.JSX.Element {
                       const inMonthDay = w.find((c) => c.inMonth) ?? w[0]
                       setSelectedIso(inMonthDay.iso)
                     }}
+                    aria-pressed={isActive}
+                    title={`Semana ${idx + 1} (${label})`}
                     className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition lg:px-2.5 ${
                       isActive
                         ? 'bg-accent text-bg shadow-xs'
@@ -1145,6 +1154,7 @@ export default function AgendaPage(): React.JSX.Element {
                             setQuickExamOpenFor(cell.iso)
                           }}
                           title="Añadir examen o recordatorio"
+                          aria-label={`Añadir examen o recordatorio el ${formatFullDate(cell.iso)}`}
                           className="rounded-md bg-accent-soft p-1 text-accent-strong transition hover:bg-accent hover:text-bg xl:rounded-lg xl:p-1.5"
                         >
                           <GraduationCap size={12} />
@@ -1157,6 +1167,7 @@ export default function AgendaPage(): React.JSX.Element {
                             setDetailIso(cell.iso)
                           }}
                           title="Abrir vista completa del día"
+                          aria-label={`Abrir detalle del ${formatFullDate(cell.iso)}`}
                           className="rounded-md bg-surface p-1 text-muted transition hover:text-ink xl:rounded-lg xl:p-1.5"
                         >
                           <Expand size={12} />
@@ -1211,6 +1222,7 @@ export default function AgendaPage(): React.JSX.Element {
                                 e.stopPropagation()
                                 updateReminder(r.id, { done: !r.done })
                               }}
+                              aria-label={`${r.done ? 'Marcar pendiente' : 'Marcar completado'}: ${r.title}`}
                               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                                 r.done ? 'border-accent bg-accent text-bg' : 'border-muted'
                               }`}
@@ -1258,6 +1270,7 @@ export default function AgendaPage(): React.JSX.Element {
                               e.stopPropagation()
                               toggleQuickTask(cell.iso, t.id)
                             }}
+                            aria-pressed={t.done}
                             className={`flex min-w-0 flex-1 items-center gap-1.5 text-left ${
                               t.done ? 'text-muted line-through' : 'text-ink'
                             }`}
@@ -1278,7 +1291,8 @@ export default function AgendaPage(): React.JSX.Element {
                               deleteQuickTask(cell.iso, t.id)
                             }}
                             title="Eliminar tarea rápida"
-                            className="shrink-0 text-muted opacity-0 transition group-hover/task:opacity-100 hover:text-red-400"
+                            aria-label={`Eliminar tarea: ${t.text}`}
+                            className="shrink-0 text-muted opacity-0 transition group-hover/task:opacity-100 hover:text-red-400 focus-visible:opacity-100"
                           >
                             <X size={12} />
                           </button>
@@ -1294,6 +1308,7 @@ export default function AgendaPage(): React.JSX.Element {
                     onFocusDay={setSelectedIso}
                     onCommit={commitDayNote}
                     placeholder="Nota rápida, horarios, temas a estudiar…"
+                    ariaLabel={`Notas de agenda para el ${formatFullDate(cell.iso)}`}
                     className="w-full flex-1 resize-none rounded-xl border border-line/50 bg-surface-strong/50 p-2.5 text-xs leading-relaxed text-ink placeholder:text-muted/50 outline-none focus:border-accent focus:bg-surface-strong"
                   />
 
@@ -1314,6 +1329,7 @@ export default function AgendaPage(): React.JSX.Element {
                         setQuickTaskDrafts((prev) => ({ ...prev, [cell.iso]: e.target.value }))
                       }
                       placeholder="+ Añadir tarea rápida…"
+                      aria-label={`Añadir tarea rápida el ${formatFullDate(cell.iso)}`}
                       className="min-w-0 flex-1 rounded-lg border border-line/60 bg-bg/25 px-2 py-1 text-[11px] text-ink outline-none focus:border-accent"
                     />
                   </form>
@@ -1459,6 +1475,7 @@ export default function AgendaPage(): React.JSX.Element {
                             setDetailIso(cell.iso)
                           }}
                           title="Abrir detalle del día"
+                          aria-label={`Abrir detalle del ${formatFullDate(cell.iso)}`}
                           className="rounded-lg bg-surface p-1 text-muted hover:text-ink"
                         >
                           <Expand size={13} />
@@ -1498,6 +1515,8 @@ export default function AgendaPage(): React.JSX.Element {
                                     e.stopPropagation()
                                     updateReminder(r.id, { done: !r.done })
                                   }}
+                                  aria-label={`${r.done ? 'Marcar pendiente' : 'Marcar completado'}: ${r.title}`}
+                                  aria-pressed={r.done}
                                   className={`flex h-4 w-4 items-center justify-center rounded-full border ${
                                     r.done ? 'border-accent bg-accent text-bg' : 'border-muted'
                                   }`}
@@ -1535,6 +1554,7 @@ export default function AgendaPage(): React.JSX.Element {
                         onFocusDay={setSelectedIso}
                         onCommit={commitDayNote}
                         placeholder="Nota rápida del día: escribe tu plan, apuntes o entregas…"
+                        ariaLabel={`Notas de agenda para el ${formatFullDate(cell.iso)}`}
                         rows={2}
                         className="w-full resize-y rounded-xl border border-line/60 bg-bg/30 px-3 py-2 text-xs leading-relaxed text-ink placeholder:text-muted/50 outline-none focus:border-accent focus:bg-surface-strong"
                       />
@@ -1554,6 +1574,7 @@ export default function AgendaPage(): React.JSX.Element {
                                     e.stopPropagation()
                                     toggleQuickTask(cell.iso, t.id)
                                   }}
+                                  aria-pressed={t.done}
                                   className={`flex items-center gap-1.5 text-left ${
                                     t.done ? 'text-muted line-through' : 'text-ink'
                                   }`}
@@ -1574,7 +1595,8 @@ export default function AgendaPage(): React.JSX.Element {
                                     deleteQuickTask(cell.iso, t.id)
                                   }}
                                   title="Eliminar tarea rápida"
-                                  className="text-muted opacity-60 transition hover:text-red-400 group-hover/task:opacity-100"
+                                  aria-label={`Eliminar tarea: ${t.text}`}
+                                  className="text-muted opacity-60 transition hover:text-red-400 group-hover/task:opacity-100 focus-visible:opacity-100"
                                 >
                                   <X size={12} />
                                 </button>
@@ -1602,6 +1624,7 @@ export default function AgendaPage(): React.JSX.Element {
                               }))
                             }
                             placeholder="+ Añadir tarea o nota rápida en lista (pulsa Intro)…"
+                            aria-label={`Añadir tarea rápida el ${formatFullDate(cell.iso)}`}
                             className="min-w-0 flex-1 rounded-lg border border-line/60 bg-bg/20 px-2.5 py-1 text-xs text-ink outline-none focus:border-accent focus:bg-surface-strong"
                           />
                           {(quickTaskDrafts[cell.iso] ?? '').trim() && (
@@ -1688,17 +1711,10 @@ function QuickExamModal({
   const [date, setDate] = useState(initialIso)
   const [time, setTime] = useState('')
   const [subjectId, setSubjectId] = useState(defaultSubjectId)
+  const dialogRef = useRef<HTMLFormElement>(null)
+  const fieldId = useId()
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  useDialogA11y(true, onClose, dialogRef)
 
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
@@ -1721,6 +1737,10 @@ function QuickExamModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
       <motion.form
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${fieldId}-title`}
         initial={{ scale: 0.95, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.95, opacity: 0 }}
@@ -1729,7 +1749,10 @@ function QuickExamModal({
         className="glass w-full max-w-md space-y-4 bg-surface-strong p-5 shadow-2xl"
       >
         <div className="flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-base font-bold text-ink">
+          <h3
+            id={`${fieldId}-title`}
+            className="flex items-center gap-2 text-base font-bold text-ink"
+          >
             {kind === 'exam' ? (
               <GraduationCap size={18} className="text-accent-strong" />
             ) : (
@@ -1748,9 +1771,14 @@ function QuickExamModal({
         </div>
 
         {/* Selector Examen vs Entrega/Recordatorio */}
-        <div className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg/40 p-1">
+        <div
+          role="group"
+          aria-label="Tipo de elemento"
+          className="grid grid-cols-2 gap-2 rounded-xl border border-line bg-bg/40 p-1"
+        >
           <button
             type="button"
+            aria-pressed={kind === 'exam'}
             onClick={() => setKind('exam')}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
               kind === 'exam' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
@@ -1760,6 +1788,7 @@ function QuickExamModal({
           </button>
           <button
             type="button"
+            aria-pressed={kind === 'reminder'}
             onClick={() => setKind('reminder')}
             className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
               kind === 'reminder' ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
@@ -1771,8 +1800,15 @@ function QuickExamModal({
 
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Título</label>
+            <label
+              htmlFor={`${fieldId}-name`}
+              className="mb-1 block text-xs font-medium text-muted"
+            >
+              Título
+            </label>
             <input
+              id={`${fieldId}-name`}
+              data-autofocus
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
@@ -1787,8 +1823,14 @@ function QuickExamModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Fecha</label>
+              <label
+                htmlFor={`${fieldId}-date`}
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Fecha
+              </label>
               <input
+                id={`${fieldId}-date`}
                 type="date"
                 value={date}
                 required
@@ -1797,8 +1839,14 @@ function QuickExamModal({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted">Hora (opcional)</label>
+              <label
+                htmlFor={`${fieldId}-time`}
+                className="mb-1 block text-xs font-medium text-muted"
+              >
+                Hora (opcional)
+              </label>
               <input
+                id={`${fieldId}-time`}
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
@@ -1808,8 +1856,14 @@ function QuickExamModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted">Asignatura</label>
+            <label
+              htmlFor={`${fieldId}-subj`}
+              className="mb-1 block text-xs font-medium text-muted"
+            >
+              Asignatura
+            </label>
             <select
+              id={`${fieldId}-subj`}
               value={subjectId}
               onChange={(e) => setSubjectId(e.target.value)}
               className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs outline-none focus:border-accent"
@@ -1879,6 +1933,10 @@ function DayDetailModal({
   const [newRemSubject, setNewRemSubject] = useState('')
   const [newRemIsExam, setNewRemIsExam] = useState(true)
   const [editingRemId, setEditingRemId] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
+
+  useDialogA11y(true, onClose, dialogRef)
 
   const entry = agenda[iso] ?? { text: '', tasks: [] }
   const tasks = entry.tasks ?? []
@@ -1902,11 +1960,6 @@ function DayDetailModal({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        onClose()
-        return
-      }
       const el = e.target as HTMLElement | null
       const typing =
         !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))
@@ -1964,6 +2017,10 @@ function DayDetailModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-6"
     >
       <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         initial={{ y: 16, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 16, opacity: 0 }}
@@ -1977,6 +2034,7 @@ function DayDetailModal({
               type="button"
               onClick={() => stepDay(-1)}
               aria-label="Día anterior"
+              title="Día anterior (←)"
               className="rounded-lg border border-line p-1.5 text-muted hover:text-ink"
             >
               <ChevronLeft size={16} />
@@ -1985,12 +2043,15 @@ function DayDetailModal({
               type="button"
               onClick={() => stepDay(1)}
               aria-label="Día siguiente"
+              title="Día siguiente (→)"
               className="rounded-lg border border-line p-1.5 text-muted hover:text-ink"
             >
               <ChevronRight size={16} />
             </button>
             <div className="ml-1">
-              <h2 className="text-base font-bold text-ink capitalize sm:text-lg">{fullLabel}</h2>
+              <h2 id={titleId} className="text-base font-bold text-ink capitalize sm:text-lg">
+                {fullLabel}
+              </h2>
               <p className="flex items-center gap-2 text-xs text-muted">
                 {dLeft !== null && <span>{daysLabel(dLeft)}</span>}
                 {studiedMin > 0 && <span>· ⏱ {formatMinutes(studiedMin)} estudiadas</span>}
@@ -2045,6 +2106,8 @@ function DayDetailModal({
                       <button
                         type="button"
                         onClick={() => updateReminder(r.id, { done: !r.done })}
+                        aria-label={`${r.done ? 'Marcar pendiente' : 'Marcar completado'}: ${r.title}`}
+                        aria-pressed={r.done}
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
                           r.done
                             ? 'border-accent bg-accent text-bg'
@@ -2104,6 +2167,7 @@ function DayDetailModal({
                         type="button"
                         onClick={() => setEditingRemId(r.id)}
                         title="Editar"
+                        aria-label={`Editar ${r.title}`}
                         className="rounded-lg p-1 text-muted hover:text-ink"
                       >
                         <Pencil size={13} />
@@ -2112,6 +2176,7 @@ function DayDetailModal({
                         type="button"
                         onClick={() => deleteReminder(r.id)}
                         title="Eliminar (también se borra de Recordatorios)"
+                        aria-label={`Eliminar ${r.title}`}
                         className="rounded-lg p-1 text-muted hover:text-red-400"
                       >
                         <Trash2 size={13} />
@@ -2129,6 +2194,7 @@ function DayDetailModal({
             >
               <button
                 type="button"
+                aria-pressed={newRemIsExam}
                 onClick={() => setNewRemIsExam((v) => !v)}
                 title="Alternar entre Examen o Recordatorio normal"
                 className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
@@ -2144,6 +2210,7 @@ function DayDetailModal({
                 placeholder={
                   newRemIsExam ? 'Añadir examen este día…' : 'Añadir entrega o recordatorio…'
                 }
+                aria-label={newRemIsExam ? 'Título del examen' : 'Título del recordatorio'}
                 className="min-w-40 flex-1 rounded-lg border border-line bg-surface-strong px-2.5 py-1.5 text-xs outline-none focus:border-accent"
               />
               <input
@@ -2151,11 +2218,13 @@ function DayDetailModal({
                 value={newRemTime}
                 onChange={(e) => setNewRemTime(e.target.value)}
                 title="Hora opcional"
+                aria-label="Hora opcional"
                 className="w-22 rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-xs outline-none focus:border-accent"
               />
               <select
                 value={newRemSubject}
                 onChange={(e) => setNewRemSubject(e.target.value)}
+                aria-label="Asignatura"
                 className="max-w-36 rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-xs outline-none focus:border-accent"
               >
                 <option value="">Asignatura…</option>
@@ -2210,6 +2279,8 @@ function DayDetailModal({
                           )
                         }))
                       }
+                      aria-label={`${t.done ? 'Marcar pendiente' : 'Marcar completado'}: ${t.text}`}
+                      aria-pressed={t.done}
                       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                         t.done ? 'border-accent bg-accent text-bg' : 'border-line'
                       }`}
@@ -2226,6 +2297,7 @@ function DayDetailModal({
                           tasks: (prev.tasks ?? []).filter((x) => x.id !== t.id)
                         }))
                       }
+                      aria-label={`Eliminar objetivo: ${t.text}`}
                       className="text-muted hover:text-red-400"
                     >
                       <X size={13} />
@@ -2240,6 +2312,7 @@ function DayDetailModal({
                 value={newTaskText}
                 onChange={(e) => setNewTaskText(e.target.value)}
                 placeholder="Nuevo objetivo para este día (pulsa Intro)…"
+                aria-label="Nuevo objetivo para este día"
                 className="flex-1 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs outline-none focus:border-accent"
               />
               <button

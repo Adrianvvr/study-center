@@ -53,7 +53,8 @@ export default function ExamBanner({
           <button
             onClick={() => setDismissed(next.reminder.id)}
             aria-label="Cerrar aviso"
-            className="text-muted hover:text-ink"
+            title="Ocultar aviso"
+            className="rounded-lg p-1 text-muted hover:bg-accent-soft hover:text-ink"
           >
             <X size={16} />
           </button>

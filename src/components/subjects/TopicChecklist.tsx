@@ -261,6 +261,7 @@ export default function TopicChecklist({
             }
           }}
           placeholder="Nombre del nuevo tema (o pega varias líneas del programa para crearlas de golpe)"
+          aria-label="Nombre del nuevo tema"
           className="min-w-48 flex-1 rounded-xl border border-line bg-surface-strong px-3.5 py-2 text-sm outline-none focus:border-accent"
         />
         <button
@@ -273,6 +274,7 @@ export default function TopicChecklist({
         <button
           type="button"
           onClick={() => setBulkOpen((o) => !o)}
+          aria-expanded={bulkOpen}
           title="Añadir muchos temas de golpe o generar Tema 1…N"
           className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
             bulkOpen
@@ -296,6 +298,7 @@ export default function TopicChecklist({
                 max={60}
                 value={bulkCount}
                 onChange={(e) => setBulkCount(e.target.value)}
+                aria-label="Cantidad de temas a generar"
                 className="w-14 rounded-lg border border-line bg-surface px-2 py-1 text-center font-semibold outline-none focus:border-accent"
               />
               <span className="text-muted">temas</span>
@@ -317,6 +320,7 @@ export default function TopicChecklist({
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
               rows={4}
+              aria-label="Índice de temas, uno por línea"
               placeholder={
                 'Tema 1: Introducción\nTema 2: Sistema nervioso\nTema 3: Aparato cardiovascular'
               }
@@ -345,7 +349,7 @@ export default function TopicChecklist({
       {/* Filtros por estado del tema */}
       {topics.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2.5">
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar temas">
             {(
               [
                 { id: 'all', label: `Todos (${counts.total})` },
@@ -357,6 +361,7 @@ export default function TopicChecklist({
               <button
                 key={f.id}
                 type="button"
+                aria-pressed={filter === f.id}
                 onClick={() => setFilter(f.id)}
                 className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                   filter === f.id ? 'bg-accent text-bg' : 'bg-surface text-muted hover:text-ink'
@@ -430,6 +435,12 @@ export default function TopicChecklist({
                     <button
                       type="button"
                       onClick={() => handleToggleFullTopic(t.id)}
+                      aria-pressed={isTargetMet}
+                      aria-label={
+                        isTargetMet
+                          ? `Desmarcar ${t.title}`
+                          : `Marcar ${t.title} como objetivo cumplido`
+                      }
                       title={
                         isTargetMet
                           ? 'Desmarcar tema y reiniciar vueltas'
@@ -448,6 +459,7 @@ export default function TopicChecklist({
                       <input
                         value={editingTitle}
                         autoFocus
+                        aria-label="Nuevo nombre del tema"
                         onChange={(e) => setEditingTitle(e.target.value)}
                         onBlur={() => saveEditing(t.id)}
                         onKeyDown={(e) => {
@@ -458,9 +470,17 @@ export default function TopicChecklist({
                       />
                     ) : (
                       <span
+                        role="button"
+                        tabIndex={0}
                         onClick={() => startEditing(t.id, t.title)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            startEditing(t.id, t.title)
+                          }
+                        }}
                         title="Haz clic para renombrar"
-                        className="min-w-0 flex-1 cursor-pointer truncate text-sm font-medium text-ink transition hover:text-accent-strong"
+                        className="min-w-0 flex-1 cursor-pointer truncate rounded px-0.5 text-sm font-medium text-ink transition hover:text-accent-strong"
                       >
                         {t.title}
                       </span>
@@ -618,6 +638,7 @@ function PhaseCheckbox({
   return (
     <button
       type="button"
+      aria-pressed={checked}
       onClick={onChange}
       className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
         checked

@@ -91,6 +91,7 @@ export default function SubjectNotes({
           value={quickText}
           onChange={(e) => setQuickText(e.target.value)}
           placeholder="Apunte rápido (ej. Entra hasta la página 45, preguntar duda del tema 3…) y pulsa Intro"
+          aria-label="Escribir apunte rápido"
           className="min-w-0 flex-1 rounded-xl border border-line bg-surface-strong px-3.5 py-2 text-xs text-ink outline-none focus:border-accent"
         />
         <button
@@ -135,7 +136,17 @@ export default function SubjectNotes({
             return (
               <li
                 key={n.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Abrir nota ${heading}`}
                 onClick={() => setOpenId(n.id)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setOpenId(n.id)
+                  }
+                }}
                 className="group cursor-pointer rounded-xl border border-line bg-surface-strong/70 p-3 transition hover:border-accent/60 hover:bg-surface-strong"
               >
                 <div className="flex items-start justify-between gap-2">
@@ -173,11 +184,12 @@ export default function SubjectNotes({
                       type="button"
                       onClick={() => updateNote(n.id, { pinned: !n.pinned })}
                       aria-label={n.pinned ? 'Desfijar nota' : 'Fijar nota'}
+                      aria-pressed={!!n.pinned}
                       title={n.pinned ? 'Desfijar nota' : 'Fijar arriba'}
                       className={`rounded-lg p-1 transition ${
                         n.pinned
                           ? 'text-accent-strong'
-                          : 'text-muted opacity-0 group-hover:opacity-100 hover:bg-accent-soft hover:text-ink'
+                          : 'text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-accent-soft hover:text-ink focus-visible:opacity-100'
                       }`}
                     >
                       <Pin size={13} className={n.pinned ? 'fill-current' : ''} />

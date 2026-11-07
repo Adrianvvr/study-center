@@ -84,17 +84,24 @@ export default function StudySpace({
     }
   }, [subjectId, initialDocId, onDocsChange])
 
-  // Esc sale de pantalla completa
+  // Esc cierra primero el menú de opciones o sale de pantalla completa
   useEffect(() => {
-    if (!expanded) return
+    if (!expanded && !menuId) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !(e.target as HTMLElement)?.matches('textarea,input')) {
+      if (e.key !== 'Escape') return
+      if (menuId) {
+        e.stopPropagation()
+        setMenuId(null)
+        return
+      }
+      if (expanded && !(e.target as HTMLElement)?.matches('textarea,input')) {
+        e.stopPropagation()
         setExpanded(false)
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [expanded])
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [expanded, menuId])
 
   /** Añade PDFs por ruta: no se copian, siguen en su ubicación original. */
   const addPaths = async (infos: { path: string; name: string; size: number }[]): Promise<void> => {
@@ -238,7 +245,11 @@ export default function StudySpace({
               >
                 <Upload size={16} /> {busy ? 'Añadiendo…' : 'Añadir documento'}
               </button>
-              {error && <p className="text-xs text-red-400">{error}</p>}
+              {error && (
+                <p role="alert" className="text-xs text-red-400">
+                  {error}
+                </p>
+              )}
               {docs.length >= 4 && (
                 <div className="relative">
                   <Search
@@ -248,7 +259,14 @@ export default function StudySpace({
                   <input
                     value={docQuery}
                     onChange={(e) => setDocQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && docQuery) {
+                        e.stopPropagation()
+                        setDocQuery('')
+                      }
+                    }}
                     placeholder="Filtrar PDFs…"
+                    aria-label="Filtrar documentos PDF"
                     className="w-full rounded-lg border border-line bg-surface py-1 pr-6 pl-7 text-xs outline-none focus:border-accent"
                   />
                   {docQuery && (
@@ -376,7 +394,10 @@ export default function StudySpace({
           {active ? (
             <Suspense
               fallback={
-                <div className="reader-bg flex h-full items-center justify-center text-sm text-muted">
+                <div
+                  role="status"
+                  className="reader-bg flex h-full items-center justify-center text-sm text-muted"
+                >
                   Abriendo visor…
                 </div>
               }

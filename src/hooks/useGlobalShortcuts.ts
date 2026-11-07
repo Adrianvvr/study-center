@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isDialogOpen } from './useDialogA11y'
 
 export interface ShortcutActions {
   togglePomodoro: () => void
@@ -22,6 +23,22 @@ function isTyping(target: EventTarget | null): boolean {
   if (tag === 'TEXTAREA' || tag === 'SELECT') return true
   if (tag === 'INPUT') return !NON_TEXT_INPUTS.includes((el as HTMLInputElement).type)
   return false
+}
+
+/**
+ * true si el foco está en un control al que se llegó con el teclado (Tab).
+ * En ese caso Espacio debe activar el control (accesibilidad) y no el Pomodoro.
+ * Tras un clic con ratón el control no tiene :focus-visible, así que Espacio
+ * sigue sirviendo para el Pomodoro como antes.
+ */
+function isKeyboardFocusedControl(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el || el === document.body || typeof el.matches !== 'function') return false
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return false
+  }
 }
 
 /** Atajos globales. El listener es estable; siempre llama a las últimas acciones. */
@@ -49,6 +66,8 @@ export function useGlobalShortcuts(actions: ShortcutActions): void {
       }
       if (mod && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {
         e.preventDefault()
+        // Con un diálogo abierto no se cambia de página por debajo
+        if (isDialogOpen()) return
         return a.goToPage(Number(e.key) - 1)
       }
       if (e.altKey && !mod && key === 'r') {
@@ -68,9 +87,11 @@ export function useGlobalShortcuts(actions: ShortcutActions): void {
         return
       }
 
-      // Teclas sueltas: solo si no se está escribiendo
-      if (typing || mod || e.altKey) return
+      // Teclas sueltas: solo si no se está escribiendo ni hay un diálogo abierto
+      if (typing || mod || e.altKey || isDialogOpen()) return
       if (e.key === ' ') {
+        // Espacio sobre un botón enfocado con teclado: que lo pulse (comportamiento nativo)
+        if (isKeyboardFocusedControl(e.target)) return
         e.preventDefault()
         if (!e.repeat) a.togglePomodoro()
       } else if (e.key === '?') {
@@ -79,9 +100,17 @@ export function useGlobalShortcuts(actions: ShortcutActions): void {
       }
     }
 
-    // Evita que Espacio "pulse" el botón enfocado al soltar la tecla
+    // Evita que Espacio "pulse" el botón enfocado (con ratón) al soltar la tecla
     const onKeyUp = (e: KeyboardEvent): void => {
-      if (e.key === ' ' && !isTyping(e.target) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (
+        e.key === ' ' &&
+        !isTyping(e.target) &&
+        !isKeyboardFocusedControl(e.target) &&
+        !isDialogOpen() &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
         e.preventDefault()
       }
     }

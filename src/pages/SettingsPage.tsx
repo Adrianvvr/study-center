@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, Check, ImagePlus, Moon, Sun, Trash2, X } from 'lucide-react'
 import { useSettings } from '../context/SettingsContext'
 import { useData } from '../context/DataContext'
+import { useDialogA11y } from '../hooks/useDialogA11y'
 import ShortcutsList from '../components/layout/ShortcutsList'
 import { PALETTES } from '../lib/palettes'
 import { THEMES, getThemeImage } from '../lib/themes'
@@ -25,6 +26,7 @@ export default function SettingsPage(): React.JSX.Element {
   const [resetHistoryAndAgenda, setResetHistoryAndAgenda] = useState(false)
   const [confirmWord, setConfirmWord] = useState('')
   const [doneBanner, setDoneBanner] = useState(false)
+  const dangerModalRef = useRef<HTMLDivElement>(null)
 
   const openDangerModal = (): void => {
     setConfirmStep(1)
@@ -32,17 +34,9 @@ export default function SettingsPage(): React.JSX.Element {
     setDangerModalOpen(true)
   }
 
-  useEffect(() => {
-    if (!dangerModalOpen) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        setDangerModalOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [dangerModalOpen])
+  useDialogA11y(dangerModalOpen, () => setDangerModalOpen(false), dangerModalRef)
+
+  const confirmWordOk = confirmWord.trim().toUpperCase() === 'NUEVO CURSO'
 
   const executeResetCourse = (): void => {
     resetForNewCourse({
@@ -84,9 +78,11 @@ export default function SettingsPage(): React.JSX.Element {
             }}
             maxLength={30}
             placeholder="Tu nombre"
+            aria-label="Tu nombre"
             className="flex-1 rounded-xl border border-line bg-surface px-4 py-2 text-sm outline-none focus:border-accent"
           />
           <button
+            type="button"
             onClick={() => update({ userName: '' })}
             className="rounded-xl bg-accent-soft px-4 py-2 text-sm text-accent-strong"
           >
@@ -100,6 +96,8 @@ export default function SettingsPage(): React.JSX.Element {
           {THEMES.map((t) => (
             <button
               key={t.id}
+              type="button"
+              aria-pressed={settings.themeId === t.id}
               onClick={() => update({ themeId: t.id, wallpaper: null, wallpaperId: null })}
               className={`overflow-hidden rounded-xl border text-left transition hover:scale-[1.03] ${
                 settings.themeId === t.id ? 'border-accent ring-2 ring-accent' : 'border-line'
@@ -117,6 +115,7 @@ export default function SettingsPage(): React.JSX.Element {
         </div>
         {settings.themeId && (
           <button
+            type="button"
             onClick={() => update({ themeId: null })}
             className="text-sm text-muted hover:text-ink"
           >
@@ -131,7 +130,9 @@ export default function SettingsPage(): React.JSX.Element {
 
       <Card title="Tema">
         <button
+          type="button"
           onClick={toggleTheme}
+          title={settings.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
           className="flex items-center gap-2 rounded-xl bg-accent-soft px-4 py-2 text-sm text-accent-strong"
         >
           {settings.theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
@@ -144,7 +145,10 @@ export default function SettingsPage(): React.JSX.Element {
           {PALETTES.map((p) => (
             <button
               key={p.id}
+              type="button"
               title={p.label}
+              aria-label={`Paleta ${p.label}`}
+              aria-pressed={settings.palette === p.id}
               onClick={() => update({ palette: p.id, themeId: null })}
               style={{ background: p.swatch }}
               className={`h-9 w-9 rounded-full transition hover:scale-110 ${
@@ -162,6 +166,8 @@ export default function SettingsPage(): React.JSX.Element {
           {LAYOUTS.map((l) => (
             <button
               key={l.id}
+              type="button"
+              aria-pressed={settings.layout === l.id}
               onClick={() => update({ layout: l.id })}
               className={`rounded-xl border p-3 text-left transition ${
                 settings.layout === l.id ? 'border-accent bg-accent-soft' : 'border-line'
@@ -176,12 +182,14 @@ export default function SettingsPage(): React.JSX.Element {
 
       <Card title="Fondo de pantalla">
         <div className="flex items-center gap-3">
-          <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-bg">
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-bg focus-within:ring-2 focus-within:ring-accent-strong focus-within:ring-offset-2 focus-within:ring-offset-transparent">
             <ImagePlus size={16} /> Elegir imagen
-            <input type="file" accept="image/*" hidden onChange={pickWallpaper} />
+            {/* sr-only en vez de hidden: así el selector sigue siendo accesible con teclado */}
+            <input type="file" accept="image/*" className="sr-only" onChange={pickWallpaper} />
           </label>
           {(settings.wallpaper || settings.wallpaperId) && (
             <button
+              type="button"
               onClick={() => update({ wallpaper: null, wallpaperId: null })}
               className="flex items-center gap-1 text-sm text-muted hover:text-ink"
             >
@@ -196,7 +204,9 @@ export default function SettingsPage(): React.JSX.Element {
             return (
               <button
                 key={t.id}
+                type="button"
                 title={t.label}
+                aria-pressed={active}
                 onClick={() => update({ wallpaper: null, wallpaperId: t.id })}
                 className={`relative aspect-video overflow-hidden rounded-xl border transition hover:scale-105 ${
                   active ? 'border-accent ring-2 ring-accent' : 'border-line'
@@ -292,7 +302,10 @@ export default function SettingsPage(): React.JSX.Element {
         </p>
 
         {doneBanner && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300">
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300"
+          >
             <Check size={15} /> ¡Curso reiniciado! Tus asignaturas se han limpiado correctamente.
           </div>
         )}
@@ -302,6 +315,11 @@ export default function SettingsPage(): React.JSX.Element {
             type="button"
             onClick={openDangerModal}
             disabled={subjects.length === 0 && notes.length === 0 && reminders.length === 0}
+            title={
+              subjects.length === 0 && notes.length === 0 && reminders.length === 0
+                ? 'No hay asignaturas, notas ni recordatorios que limpiar'
+                : undefined
+            }
             className="flex items-center gap-2 rounded-xl bg-red-500 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-red-600 disabled:opacity-40"
           >
             <Trash2 size={15} />
@@ -317,13 +335,17 @@ export default function SettingsPage(): React.JSX.Element {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
         >
           <div
+            ref={dangerModalRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="danger-modal-title"
             onClick={(e) => e.stopPropagation()}
             className="glass w-full max-w-md space-y-4 border border-red-500/50 bg-surface-strong p-5 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 text-red-400">
                 <AlertTriangle size={20} className="shrink-0" />
-                <h3 className="text-base font-bold text-ink">
+                <h3 id="danger-modal-title" className="text-base font-bold text-ink">
                   {confirmStep === 1
                     ? '¿Limpiar asignaturas para el nuevo curso?'
                     : 'Confirmación definitiva'}
@@ -410,6 +432,7 @@ export default function SettingsPage(): React.JSX.Element {
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
+                    data-autofocus
                     onClick={() => setDangerModalOpen(false)}
                     className="rounded-xl bg-surface px-4 py-2 text-xs font-medium text-muted hover:text-ink"
                   >
@@ -436,7 +459,11 @@ export default function SettingsPage(): React.JSX.Element {
                   autoFocus
                   value={confirmWord}
                   onChange={(e) => setConfirmWord(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && confirmWordOk) executeResetCourse()
+                  }}
                   placeholder="Escribe NUEVO CURSO"
+                  aria-label="Escribe NUEVO CURSO para confirmar"
                   className="w-full rounded-xl border border-red-500/50 bg-surface px-3.5 py-2 text-sm font-semibold text-ink outline-none focus:border-red-500"
                 />
 
@@ -458,7 +485,8 @@ export default function SettingsPage(): React.JSX.Element {
                     </button>
                     <button
                       type="button"
-                      disabled={confirmWord.trim().toUpperCase() !== 'NUEVO CURSO'}
+                      disabled={!confirmWordOk}
+                      title={confirmWordOk ? undefined : 'Escribe NUEVO CURSO para habilitarlo'}
                       onClick={executeResetCourse}
                       className="flex items-center gap-1.5 rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-600 disabled:opacity-35"
                     >

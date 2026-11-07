@@ -245,6 +245,9 @@ export default function HomePage({
                   <button
                     type="button"
                     onClick={() => updateReminder(r.id, { done: !r.done })}
+                    aria-pressed={r.done}
+                    aria-label={`Marcar «${r.title}» como ${r.done ? 'pendiente' : 'hecho'}`}
+                    title={r.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                       r.done
                         ? 'border-accent bg-accent text-bg'
@@ -292,6 +295,8 @@ export default function HomePage({
                       )
                     }))
                   }
+                  aria-pressed={t.done}
+                  aria-label={`Marcar «${t.text}» como ${t.done ? 'pendiente' : 'hecha'}`}
                   className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                     t.done ? 'border-accent bg-accent text-bg' : 'border-line hover:border-accent'
                   }`}
@@ -309,7 +314,8 @@ export default function HomePage({
                     }))
                   }
                   title="Eliminar tarea"
-                  className="text-muted opacity-0 transition group-hover:opacity-100 hover:text-red-400"
+                  aria-label={`Eliminar tarea «${t.text}»`}
+                  className="rounded p-0.5 text-muted opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100"
                 >
                   <X size={13} />
                 </button>
@@ -323,6 +329,7 @@ export default function HomePage({
             value={todayTaskDraft}
             onChange={(e) => setTodayTaskDraft(e.target.value)}
             placeholder="+ Añadir objetivo para hoy (se guarda en tu Agenda)…"
+            aria-label="Añadir objetivo para hoy"
             className="min-w-0 flex-1 rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs outline-none focus:border-accent"
           />
           {todayTaskDraft.trim() && (
@@ -351,7 +358,11 @@ function Stat({
   onClick: () => void
 }): React.JSX.Element {
   return (
-    <button onClick={onClick} className="glass p-5 text-left transition hover:-translate-y-0.5">
+    <button
+      type="button"
+      onClick={onClick}
+      className="glass p-5 text-left transition hover:-translate-y-0.5"
+    >
       <p className="text-3xl font-semibold text-accent-strong">{value}</p>
       <p className="text-sm text-muted">{label}</p>
     </button>

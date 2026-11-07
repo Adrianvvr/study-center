@@ -231,17 +231,19 @@ export default function NoteEditor({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.key === 'Tab') {
-      e.preventDefault()
       const sel = window.getSelection()
       const anchor = sel?.anchorNode ?? null
       const anchorEl =
         anchor?.nodeType === Node.ELEMENT_NODE ? (anchor as HTMLElement) : anchor?.parentElement
       if (anchorEl?.closest('li')) {
+        e.preventDefault()
         document.execCommand(e.shiftKey ? 'outdent' : 'indent')
+        scheduleBodyChange()
       } else if (!e.shiftKey) {
+        e.preventDefault()
         document.execCommand('insertText', false, '    ')
+        scheduleBodyChange()
       }
-      scheduleBodyChange()
     }
   }
 
@@ -263,7 +265,7 @@ export default function NoteEditor({
           }}
           placeholder="Título (opcional)"
           aria-label="Título de la nota"
-          className={`min-w-36 flex-1 bg-transparent font-semibold text-ink outline-none placeholder:text-muted/60 ${
+          className={`-mx-1 min-w-36 flex-1 rounded-md bg-transparent px-1 font-semibold text-ink outline-none placeholder:text-muted/60 focus:bg-accent-soft/40 ${
             compact ? 'text-base' : 'text-xl'
           }`}
         />
@@ -289,6 +291,7 @@ export default function NoteEditor({
             type="button"
             onClick={() => onUpdate({ pinned: !note.pinned })}
             aria-label={note.pinned ? 'Desfijar nota' : 'Fijar nota arriba'}
+            aria-pressed={!!note.pinned}
             title={note.pinned ? 'Nota fijada (clic para desfijar)' : 'Fijar nota arriba'}
             className={`rounded-lg p-1.5 transition ${
               note.pinned
@@ -303,6 +306,7 @@ export default function NoteEditor({
             <button
               type="button"
               onClick={onOpenFull}
+              aria-label="Abrir a tamaño completo en la pestaña Notas"
               title="Abrir a tamaño completo en la pestaña Notas"
               className="rounded-lg p-1.5 text-muted transition hover:bg-surface-strong hover:text-ink"
             >
@@ -314,6 +318,7 @@ export default function NoteEditor({
             <button
               type="button"
               onClick={onCollapse}
+              aria-label="Plegar nota"
               title="Plegar nota"
               className="rounded-lg p-1.5 text-muted transition hover:bg-surface-strong hover:text-ink"
             >
@@ -414,7 +419,7 @@ export default function NoteEditor({
         onBlur={flushBodyChange}
         onPaste={handlePaste}
         onKeyDown={handleKeyDown}
-        className={`note-rich flex-1 overflow-y-auto rounded-xl px-1 py-1 text-sm text-ink outline-none sm:text-[15px] ${
+        className={`note-rich flex-1 overflow-y-auto rounded-xl px-1 py-1 text-sm text-ink outline-none focus-visible:ring-1 focus-visible:ring-accent/60 sm:text-[15px] ${
           compact ? 'min-h-36 max-h-96 bg-bg/20 px-3 py-2.5' : 'min-h-0'
         }`}
       />

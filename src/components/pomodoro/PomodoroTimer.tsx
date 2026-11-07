@@ -97,7 +97,9 @@ export default function PomodoroTimer(): React.JSX.Element {
       <div className="flex items-center gap-4">
         <button
           onClick={reset}
-          aria-label="Reiniciar"
+          aria-label="Reiniciar fase"
+          title="Reiniciar fase (Alt+R)"
+          aria-keyshortcuts="Alt+R"
           className="rounded-full bg-accent-soft p-3 text-accent-strong transition hover:scale-110"
         >
           <RotateCcw size={20} />
@@ -105,6 +107,8 @@ export default function PomodoroTimer(): React.JSX.Element {
         <button
           onClick={running ? pause : start}
           aria-label={running ? 'Pausar' : 'Iniciar'}
+          title={running ? 'Pausar (Espacio)' : 'Iniciar (Espacio)'}
+          aria-keyshortcuts="Space"
           className="rounded-full bg-accent p-5 text-bg shadow-lg transition hover:scale-105 active:scale-95"
         >
           {running ? <Pause size={28} /> : <Play size={28} />}
@@ -112,6 +116,8 @@ export default function PomodoroTimer(): React.JSX.Element {
         <button
           onClick={skip}
           aria-label="Saltar fase"
+          title="Saltar fase (Alt+S)"
+          aria-keyshortcuts="Alt+S"
           className="rounded-full bg-accent-soft p-3 text-accent-strong transition hover:scale-110"
         >
           <SkipForward size={20} />

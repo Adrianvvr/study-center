@@ -4,6 +4,7 @@ import { useData } from '../../context/DataContext'
 import { formatMinutes, lastDays, localDateStr } from '../../lib/dates'
 
 const WEEKDAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
+const WEEKDAYS_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
 /** Gráfica de los últimos 7 días y reparto por asignatura. */
 export default function StudyStats({
@@ -51,26 +52,36 @@ export default function StudyStats({
       </header>
 
       <div className="flex h-32 items-end gap-3">
-        {perDay.map((d) => (
-          <div key={d.date} className="flex flex-1 flex-col items-center gap-1">
-            <span className="text-[10px] text-muted">
-              {d.minutes > 0 ? formatMinutes(d.minutes) : ''}
-            </span>
-            <div className="flex w-full flex-1 items-end">
-              <motion.div
-                initial={{ height: 0 }}
-                animate={{ height: `${Math.max(4, (d.minutes / max) * 100)}%` }}
-                transition={{ type: 'spring', stiffness: 120, damping: 18 }}
-                className={`w-full rounded-t-lg ${d.minutes ? 'bg-accent' : 'bg-line'} ${
-                  d.date === today ? 'ring-2 ring-accent-strong' : ''
-                }`}
-              />
+        {perDay.map((d) => {
+          const dayIdx = new Date(d.date + 'T00:00:00').getDay()
+          const dayLabel = `${WEEKDAYS_FULL[dayIdx]}${d.date === today ? ' (hoy)' : ''}: ${
+            d.minutes > 0 ? formatMinutes(d.minutes) : 'sin estudio'
+          }`
+          return (
+            <div
+              key={d.date}
+              role="img"
+              aria-label={dayLabel}
+              title={dayLabel}
+              className="flex flex-1 flex-col items-center gap-1"
+            >
+              <span className="text-[10px] text-muted">
+                {d.minutes > 0 ? formatMinutes(d.minutes) : ''}
+              </span>
+              <div className="flex w-full flex-1 items-end">
+                <motion.div
+                  initial={{ height: 0 }}
+                  animate={{ height: `${Math.max(4, (d.minutes / max) * 100)}%` }}
+                  transition={{ type: 'spring', stiffness: 120, damping: 18 }}
+                  className={`w-full rounded-t-lg ${d.minutes ? 'bg-accent' : 'bg-line'} ${
+                    d.date === today ? 'ring-2 ring-accent-strong' : ''
+                  }`}
+                />
+              </div>
+              <span className="text-xs text-muted">{WEEKDAYS[dayIdx]}</span>
             </div>
-            <span className="text-xs text-muted">
-              {WEEKDAYS[new Date(d.date + 'T00:00:00').getDay()]}
-            </span>
-          </div>
-        ))}
+          )
+        })}
       </div>
 
       {bySubject.length > 0 ? (

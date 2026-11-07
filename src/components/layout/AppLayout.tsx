@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import Sidebar from './Sidebar'
 import RemindersWidget from '../reminders/RemindersWidget'
@@ -100,6 +100,15 @@ export default function AppLayout(): React.JSX.Element {
 
   useExamAlerts()
 
+  // Al cambiar de página: vuelve arriba (el scroll es del <main>, compartido entre
+  // páginas) y actualiza el título de la ventana para saber dónde estás.
+  const mainRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 })
+    const label = NAV_ITEMS.find((n) => n.id === page)?.label
+    document.title = label ? `${label} · Study Center` : 'Study Center'
+  }, [page, notesNav.seq, subjectsNav.seq])
+
   const openNotes = (opts?: { noteId?: string; subjectId?: string }): void => {
     setNotesNav((prev) => ({
       seq: prev.seq + 1,
@@ -153,7 +162,11 @@ export default function AppLayout(): React.JSX.Element {
       {/* Velo para que el fondo no reste legibilidad */}
       <div className="pointer-events-none absolute inset-0 bg-bg/40" />
       {!focus && <Sidebar page={page} onNavigate={navigate} onHelp={() => setHelpOpen(true)} />}
-      <main className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
+      <main
+        ref={mainRef}
+        id="contenido"
+        className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6"
+      >
         {!focus && (
           <div
             className={`mx-auto ${
@@ -176,7 +189,10 @@ export default function AppLayout(): React.JSX.Element {
           >
             <Suspense
               fallback={
-                <div className="flex h-40 items-center justify-center text-xs text-muted">
+                <div
+                  role="status"
+                  className="flex h-40 items-center justify-center text-xs text-muted"
+                >
                   Cargando…
                 </div>
               }
@@ -188,7 +204,8 @@ export default function AppLayout(): React.JSX.Element {
         {focus && (
           <button
             onClick={() => setFocus(false)}
-            className="fixed top-4 left-4 rounded-full bg-accent-soft px-3 py-1 text-xs text-accent-strong"
+            title="Salir del modo concentración (Esc o Ctrl+Shift+F)"
+            className="fixed top-4 left-4 z-40 rounded-full bg-accent-soft px-3 py-1.5 text-xs text-accent-strong opacity-70 shadow-xs transition-opacity hover:opacity-100 focus-visible:opacity-100"
           >
             Salir de concentración (Esc)
           </button>

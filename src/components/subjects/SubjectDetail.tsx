@@ -85,6 +85,18 @@ export default function SubjectDetail({
     }
   }, [subject.id])
 
+  // Esc cierra el selector de color (sin disparar el atajo global de Esc)
+  useEffect(() => {
+    if (!colorPickerOpen) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setColorPickerOpen(false)
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [colorPickerOpen])
+
   const studyMinutes = useMemo(
     () => sessions.filter((s) => s.subjectId === subject.id).reduce((acc, s) => acc + s.minutes, 0),
     [sessions, subject.id]
@@ -212,19 +224,27 @@ export default function SubjectDetail({
                 type="button"
                 onClick={() => setColorPickerOpen((o) => !o)}
                 title="Cambiar color de la asignatura"
+                aria-label="Cambiar color de la asignatura"
+                aria-haspopup="true"
+                aria-expanded={colorPickerOpen}
                 className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-surface shadow-sm transition hover:scale-110"
                 style={{ backgroundColor: subject.color }}
               />
               {colorPickerOpen && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setColorPickerOpen(false)} />
-                  <div className="absolute top-11 left-0 z-20 flex gap-1.5 rounded-xl border border-line bg-surface-strong p-2 shadow-lg">
+                  <div
+                    role="group"
+                    aria-label="Colores disponibles"
+                    className="absolute top-11 left-0 z-20 flex gap-1.5 rounded-xl border border-line bg-surface-strong p-2 shadow-lg"
+                  >
                     {COLORS.map((c) => (
                       <button
                         key={c}
                         type="button"
                         onClick={() => handleChangeColor(c)}
                         aria-label={`Color ${c}`}
+                        aria-pressed={subject.color === c}
                         className="h-6 w-6 rounded-full transition hover:scale-110"
                         style={{ backgroundColor: c }}
                       />
@@ -248,6 +268,7 @@ export default function SubjectDetail({
                       setEditingTitle(false)
                     }
                   }}
+                  aria-label="Nombre de la asignatura"
                   className="w-full max-w-md rounded-lg border border-accent bg-surface-strong px-2 py-0.5 text-2xl font-bold outline-none"
                 />
               ) : (
@@ -257,6 +278,7 @@ export default function SubjectDetail({
                     type="button"
                     onClick={() => setEditingTitle(true)}
                     title="Editar nombre"
+                    aria-label="Editar nombre de la asignatura"
                     className="rounded-lg p-1 text-muted transition hover:text-ink"
                   >
                     <Pencil size={15} />
@@ -345,6 +367,7 @@ export default function SubjectDetail({
                   onClick={() =>
                     updateSubject(subject.id, { progress: Math.max(0, subject.progress - 10) })
                   }
+                  aria-label="Restar 10% de progreso"
                   className="rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-muted hover:text-ink"
                 >
                   −10%
@@ -364,6 +387,7 @@ export default function SubjectDetail({
                   onClick={() =>
                     updateSubject(subject.id, { progress: Math.min(100, subject.progress + 10) })
                   }
+                  aria-label="Sumar 10% de progreso"
                   className="rounded-lg border border-line bg-surface px-2 py-0.5 text-xs font-semibold text-muted hover:text-ink"
                 >
                   +10%
@@ -461,6 +485,7 @@ export default function SubjectDetail({
               <button
                 type="button"
                 onClick={() => setExamFormOpen((o) => !o)}
+                aria-expanded={examFormOpen}
                 className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-bg transition hover:opacity-90"
               >
                 <CalendarPlus size={14} />
@@ -477,6 +502,7 @@ export default function SubjectDetail({
                   value={examTitle}
                   onChange={(e) => setExamTitle(e.target.value)}
                   placeholder={`Ej. Parcial 1 de ${subject.name}`}
+                  aria-label="Título del examen"
                   autoFocus
                   className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink outline-none focus:border-accent"
                 />
@@ -521,6 +547,8 @@ export default function SubjectDetail({
                           type="button"
                           onClick={() => updateReminder(ex.id, { done: !ex.done })}
                           title={ex.done ? 'Marcar como pendiente' : 'Marcar examen como realizado'}
+                          aria-label={`${ex.title}: realizado`}
+                          aria-pressed={!!ex.done}
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
                             ex.done
                               ? 'border-accent bg-accent text-bg'
@@ -574,8 +602,11 @@ export default function SubjectDetail({
                         </label>
                         <button
                           type="button"
-                          onClick={() => deleteReminder(ex.id)}
+                          onClick={() => {
+                            if (confirm(`¿Eliminar el examen "${ex.title}"?`)) deleteReminder(ex.id)
+                          }}
                           title="Eliminar examen"
+                          aria-label={`Eliminar examen ${ex.title}`}
                           className="rounded-lg p-1 text-muted transition hover:text-red-400"
                         >
                           <Trash2 size={14} />
@@ -619,6 +650,7 @@ function SectionNavCard({
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? 'page' : undefined}
       style={active ? { borderColor: accentColor } : undefined}
       className={`flex min-w-0 items-center gap-2 rounded-2xl border p-2.5 text-left transition lg:gap-2.5 lg:p-3 ${
         active
