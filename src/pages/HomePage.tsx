@@ -1,18 +1,22 @@
 import { useMemo, useState } from 'react'
-import { CalendarClock, Check, Flame, ListChecks, Plus, X } from 'lucide-react'
-import { useData } from '../context/DataContext'
 import {
-  addDays,
-  daysLabel,
-  daysLeft,
-  formatFullDate,
-  formatMinutes,
-  localDateStr
-} from '../lib/dates'
+  BookOpen,
+  CalendarClock,
+  Check,
+  Flame,
+  ListChecks,
+  NotebookPen,
+  Plus,
+  X
+} from 'lucide-react'
+import { useData } from '../context/DataContext'
+import { addDays, daysLabel, daysLeft, formatFullDate, formatMinutes } from '../lib/dates'
 import { isExamReminder } from '../lib/exams'
+import { getNoteDisplay } from '../lib/notes'
 import StudyStats from '../components/subjects/StudyStats'
 import type { PageId } from '../lib/nav'
 import { useSettings } from '../context/SettingsContext'
+import { useTodayIso } from '../hooks/useTodayIso'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -36,10 +40,12 @@ function computeStreak(dates: Iterable<string>, today: string): number {
 
 export default function HomePage({
   onNavigate,
-  onOpenSubject
+  onOpenSubject,
+  onOpenNotes
 }: {
   onNavigate: (p: PageId) => void
   onOpenSubject?: (subjectId: string) => void
+  onOpenNotes?: (opts?: { noteId?: string; subjectId?: string }) => void
 }): React.JSX.Element {
   const { subjects, notes, reminders, sessions, agenda, updateReminder, updateAgendaDay } =
     useData()
@@ -47,8 +53,23 @@ export default function HomePage({
   const [todayTaskDraft, setTodayTaskDraft] = useState('')
 
   const name = settings.userName?.trim()
-  const todayIso = localDateStr()
+  const todayIso = useTodayIso()
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
+
+  const lastSubject = useMemo(() => {
+    try {
+      const id = localStorage.getItem('study-center:last-subject')
+      if (id && subjectMap.has(id)) return subjectMap.get(id)!
+    } catch {
+      /* ignore */
+    }
+    return subjects[0]
+  }, [subjects, subjectMap])
+
+  const recentNote = useMemo(() => {
+    if (!notes.length) return undefined
+    return [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+  }, [notes])
 
   const todayMin = useMemo(
     () => sessions.filter((s) => s.date === todayIso).reduce((a, s) => a + s.minutes, 0),
@@ -135,6 +156,37 @@ export default function HomePage({
         <Stat label="Notas" value={notes.length} onClick={() => onNavigate('notes')} />
         <Stat label="Progreso medio" value={`${avg}%`} onClick={() => onNavigate('subjects')} />
       </div>
+
+      {(lastSubject || recentNote) && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-muted">Continuar donde lo dejaste:</span>
+          {lastSubject && onOpenSubject && (
+            <button
+              type="button"
+              onClick={() => onOpenSubject(lastSubject.id)}
+              className="glass flex items-center gap-2 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+            >
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: lastSubject.color }}
+              />
+              <BookOpen size={13} className="text-accent-strong" />
+              <span>{lastSubject.name}</span>
+              <span className="text-muted">({lastSubject.progress}%)</span>
+            </button>
+          )}
+          {recentNote && onOpenNotes && (
+            <button
+              type="button"
+              onClick={() => onOpenNotes({ noteId: recentNote.id })}
+              className="glass flex items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+            >
+              <NotebookPen size={13} className="text-accent-strong" />
+              <span className="max-w-48 truncate">{getNoteDisplay(recentNote).heading}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <section className="glass flex items-start gap-4 p-5">
         <CalendarClock className="mt-0.5 shrink-0 text-accent-strong" />

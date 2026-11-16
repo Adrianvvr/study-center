@@ -12,6 +12,7 @@ interface SettingsCtx {
   updatePomodoro: (patch: Partial<Settings['pomodoro']>) => void
   updateAudio: (patch: Partial<Settings['audio']>) => void
   toggleTheme: () => void
+  replaceSettings: (next: Settings) => void
 }
 
 const Ctx = createContext<SettingsCtx | null>(null)
@@ -62,10 +63,14 @@ export function SettingsProvider({ children }: { children: ReactNode }): React.J
     () => setValue((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' })),
     [setValue]
   )
+  const replaceSettings = useCallback(
+    (next: Settings) => setValue({ ...DEFAULT_SETTINGS, ...next }),
+    [setValue]
+  )
 
   const api = useMemo(
-    () => ({ settings, ready, update, updatePomodoro, updateAudio, toggleTheme }),
-    [settings, ready, update, updatePomodoro, updateAudio, toggleTheme]
+    () => ({ settings, ready, update, updatePomodoro, updateAudio, toggleTheme, replaceSettings }),
+    [settings, ready, update, updatePomodoro, updateAudio, toggleTheme, replaceSettings]
   )
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

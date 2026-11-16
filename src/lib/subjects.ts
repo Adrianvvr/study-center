@@ -63,7 +63,31 @@ export interface FullSubject extends Subject {
   targetVueltas: number
 }
 
-/** Progreso 0-100: calculado automáticamente en base al objetivo de vueltas y vueltas completadas. */
+/**
+ * Progreso de un tema medido en «unidades de vuelta» (de 0 a `targetVueltas`):
+ * - Si ya alcanzó el objetivo (`rev >= target`), vale `target` (100%).
+ * - Si lleva alguna vuelta (`0 < rev < target`), Resumen y Repasado suman un avance
+ *   extra razonable (+0.25 cada uno) sobre las vueltas realizadas.
+ * - Con 0 vueltas (`rev === 0`), las 3 fases reparten el progreso inicial (0, 1/3, 2/3, 1).
+ */
+export function topicCompletedUnits(t: Topic, targetVueltas: number): number {
+  const target = Math.max(1, targetVueltas)
+  const rev = t.reviews ?? 0
+  const norm = normalizeTopic(t)
+  const phasesCount =
+    (norm.phases.read ? 1 : 0) + (norm.phases.summary ? 1 : 0) + (norm.phases.reviewed ? 1 : 0)
+
+  if (rev >= target) return target
+  if (rev > 0) {
+    const bonus = (norm.phases.summary ? 0.25 : 0) + (norm.phases.reviewed ? 0.25 : 0)
+    return Math.min(target, rev + bonus)
+  }
+  if (phasesCount === 3) return 1
+  if (phasesCount > 0) return phasesCount / 3
+  return 0
+}
+
+/** Progreso 0-100: calculado automáticamente en base al objetivo de vueltas, vueltas completadas y fases. */
 export function subjectProgress(s: Pick<Subject, 'topics' | 'progress' | 'targetVueltas'>): number {
   const topics = s.topics ?? []
   if (topics.length === 0) return s.progress ?? 0
@@ -73,17 +97,7 @@ export function subjectProgress(s: Pick<Subject, 'topics' | 'progress' | 'target
 
   let completedVueltas = 0
   for (const t of topics) {
-    const rev = t.reviews ?? 0
-    const phasesCount = topicCompletedPhases(t)
-    if (rev >= target) {
-      completedVueltas += target
-    } else if (rev > 0) {
-      completedVueltas += rev
-    } else if (phasesCount === 3) {
-      completedVueltas += 1
-    } else if (phasesCount > 0) {
-      completedVueltas += phasesCount / 3
-    }
+    completedVueltas += topicCompletedUnits(t, target)
   }
 
   return Math.min(100, Math.round((completedVueltas / totalTargetVueltas) * 100))
@@ -147,17 +161,7 @@ export function topicCounts(s: FullSubject): {
     if (t.phases.reviewed) reviewedCount++
     totalReviews += rev
 
-    let topicDone = 0
-    if (rev >= target) {
-      topicDone = target
-    } else if (rev > 0) {
-      topicDone = rev
-    } else if (c === 3) {
-      topicDone = 1
-    } else if (c > 0) {
-      topicDone = c / 3
-    }
-    completedVueltas += topicDone
+    completedVueltas += topicCompletedUnits(t, target)
 
     if (rev >= target || (target === 1 && c === 3)) {
       completed++

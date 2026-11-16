@@ -1,11 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AgendaData, AgendaDay, Note, Reminder, StudySession, Subject } from '../shared/types'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { normalizeSubject, subjectProgress, type FullSubject } from '../lib/subjects'
+import { getNoteDisplay } from '../lib/notes'
 import { deleteDocsBySubject } from '../lib/pdfStore'
 
 type SubjectPatch = Partial<Omit<Subject, 'id'>>
+
+export interface UndoItem {
+  id: number
+  label: string
+  restore: () => void
+}
 
 interface DataCtx {
   ready: boolean
@@ -14,6 +21,9 @@ interface DataCtx {
   reminders: Reminder[]
   sessions: StudySession[]
   agenda: AgendaData
+  /** Último elemento eliminado que se puede deshacer durante unos segundos */
+  undoItem: UndoItem | null
+  dismissUndo: () => void
   addSession: (s: Omit<StudySession, 'id'>) => void
   addSubject: (name: string, color: string) => Subject
   /** Acepta un parche o una función (para editar listas internas sin pisar cambios) */
@@ -41,6 +51,14 @@ interface DataCtx {
     deleteReminders?: boolean
     resetHistoryAndAgenda?: boolean
   }) => void
+  /** Restaura una copia de seguridad completa en caliente */
+  restoreBackupData: (data: {
+    subjects?: Subject[]
+    notes?: Note[]
+    reminders?: Reminder[]
+    sessions?: StudySession[]
+    agenda?: AgendaData
+  }) => void
 }
 
 const Ctx = createContext<DataCtx | null>(null)
@@ -52,6 +70,38 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
   const rem = usePersistedState('reminders', [])
   const ses = usePersistedState('sessions', [], 100) // guardado casi inmediato
   const agd = usePersistedState('agenda', {}, 450) // autoguardado de agenda diaria
+
+  const [undoItem, setUndoItem] = useState<UndoItem | null>(null)
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const dismissUndo = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current)
+      undoTimerRef.current = null
+    }
+    setUndoItem(null)
+  }, [])
+
+  const pushUndo = useCallback((label: string, restoreFn: () => void) => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    const id = Date.now()
+    setUndoItem({
+      id,
+      label,
+      restore: () => {
+        restoreFn()
+        if (undoTimerRef.current) {
+          clearTimeout(undoTimerRef.current)
+          undoTimerRef.current = null
+        }
+        setUndoItem(null)
+      }
+    })
+    undoTimerRef.current = setTimeout(() => {
+      setUndoItem((cur) => (cur?.id === id ? null : cur))
+      undoTimerRef.current = null
+    }, 6500)
+  }, [])
 
   // Unificación: las antiguas «notas rápidas» de cada asignatura pasan a ser notas normales
   const migrated = useRef(false)
@@ -109,6 +159,8 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       reminders: rem.value,
       sessions: ses.value,
       agenda: agd.value ?? {},
+      undoItem,
+      dismissUndo,
       addSession: (s) => ses.setValue((l) => [...l, { ...s, id: crypto.randomUUID() }]),
       addSubject,
       updateSubject: (id, patch) =>
@@ -149,11 +201,21 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       addNote,
       updateNote: (id, patch) =>
         nts.setValue((l) => l.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: now() } : n))),
-      deleteNote: (id) => nts.setValue((l) => l.filter((n) => n.id !== id)),
+      deleteNote: (id) => {
+        const target = nts.value.find((n) => n.id === id)
+        nts.setValue((l) => l.filter((n) => n.id !== id))
+        if (target) {
+          const { heading } = getNoteDisplay(target)
+          pushUndo(`Nota «${heading}»`, () => {
+            nts.setValue((l) => (l.some((x) => x.id === target.id) ? l : [target, ...l]))
+          })
+        }
+      },
       addReminder,
       updateReminder: (id, patch) =>
         rem.setValue((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r))),
       deleteReminder: (id) => {
+        const target = rem.value.find((r) => r.id === id)
         rem.setValue((l) => l.filter((r) => r.id !== id))
         // Los simulacros de ese examen pasan a ser práctica general
         subj.setValue((l) =>
@@ -164,6 +226,11 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
               }))
             : l
         )
+        if (target) {
+          pushUndo(`Recordatorio «${target.title}»`, () => {
+            rem.setValue((l) => (l.some((x) => x.id === target.id) ? l : [...l, target]))
+          })
+        }
       },
       updateAgendaDay: (date, patch) => {
         agd.setValue((prev) => {
@@ -215,6 +282,13 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
         } else {
           ses.setValue((l) => l.map((x) => (x.subjectId ? { ...x, subjectId: null } : x)))
         }
+      },
+      restoreBackupData: (data) => {
+        if (Array.isArray(data.subjects)) subj.setValue(data.subjects)
+        if (Array.isArray(data.notes)) nts.setValue(data.notes)
+        if (Array.isArray(data.reminders)) rem.setValue(data.reminders)
+        if (Array.isArray(data.sessions)) ses.setValue(data.sessions)
+        if (data.agenda && typeof data.agenda === 'object') agd.setValue(data.agenda)
       }
     }
     // setValue es estable; solo dependemos de los valores y ready
@@ -225,6 +299,9 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
     rem.value,
     ses.value,
     agd.value,
+    undoItem,
+    dismissUndo,
+    pushUndo,
     subj.ready,
     nts.ready,
     rem.ready,

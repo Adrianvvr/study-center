@@ -1,4 +1,5 @@
-import { Pause, Play, RotateCcw, SkipForward } from 'lucide-react'
+import { useState } from 'react'
+import { Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react'
 import { useData } from '../../context/DataContext'
 import { usePomodoro, useRemaining, type Phase } from '../../context/PomodoroContext'
 import { useSettings } from '../../context/SettingsContext'
@@ -24,15 +25,18 @@ export default function PomodoroTimer(): React.JSX.Element {
     pause,
     reset,
     skip,
-    setPhase
+    setPhase,
+    logElapsedStudy
   } = usePomodoro()
   const remaining = useRemaining()
   const { subjects } = useData()
   const perCycle = useSettings().settings.pomodoro.sessionsBeforeLongBreak
+  const [savedMinNotice, setSavedMinNotice] = useState<number | null>(null)
 
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
   const ss = String(Math.floor(remaining % 60)).padStart(2, '0')
   const progress = total > 0 ? 1 - remaining / total : 0
+  const elapsedMin = phase === 'study' ? Math.floor(Math.max(0, total - remaining) / 60) : 0
   const doneInCycle = sessions % perCycle
 
   return (
@@ -123,6 +127,29 @@ export default function PomodoroTimer(): React.JSX.Element {
           <SkipForward size={20} />
         </button>
       </div>
+
+      {elapsedMin >= 1 && (
+        <button
+          type="button"
+          onClick={() => {
+            const logged = logElapsedStudy()
+            if (logged > 0) {
+              setSavedMinNotice(logged)
+              setTimeout(() => setSavedMinNotice(null), 3500)
+            }
+          }}
+          title="Guarda los minutos que llevas en esta sesión dentro de tus estadísticas y reinicia el reloj"
+          className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1 text-xs font-medium text-accent-strong transition hover:border-accent hover:bg-accent-soft"
+        >
+          <Check size={13} /> Registrar {elapsedMin} min estudiados y reiniciar
+        </button>
+      )}
+
+      {savedMinNotice !== null && (
+        <p role="status" className="text-xs font-medium text-accent-strong">
+          ✓ +{savedMinNotice} min añadidos a tu historial de hoy
+        </p>
+      )}
 
       <div className="flex items-center gap-2" aria-label="Progreso del ciclo">
         {Array.from({ length: perCycle }, (_, i) => (

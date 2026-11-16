@@ -82,16 +82,30 @@ export async function listAllDocs(): Promise<PdfDocMeta[]> {
   return list.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
 }
 
-/** Renombrar o completar metadatos (p. ej. número de páginas). */
+/** Renombrar, reubicar ruta o completar metadatos (p. ej. número de páginas). */
 export async function updateDoc(
   id: string,
-  patch: Partial<Pick<PdfDocMeta, 'name' | 'pages'>>
+  patch: Partial<Pick<PdfDocMeta, 'name' | 'pages' | 'path' | 'size'>>
 ): Promise<void> {
   const db = await openDb()
   const t = db.transaction('meta', 'readwrite')
   const store = t.objectStore('meta')
   const current = await wrap<PdfDocMeta | undefined>(store.get(id))
   if (current) store.put({ ...current, ...patch })
+  await done(t)
+}
+
+/** Restaura o fusiona metadatos de documentos PDF al importar una copia de seguridad. */
+export async function restoreDocsMeta(docs: PdfDocMeta[]): Promise<void> {
+  if (!Array.isArray(docs) || !docs.length) return
+  const db = await openDb()
+  const t = db.transaction('meta', 'readwrite')
+  const store = t.objectStore('meta')
+  for (const d of docs) {
+    if (d && typeof d.id === 'string' && typeof d.subjectId === 'string') {
+      store.put(d)
+    }
+  }
   await done(t)
 }
 

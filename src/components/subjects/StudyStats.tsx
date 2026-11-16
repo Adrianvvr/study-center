@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import { useData } from '../../context/DataContext'
-import { formatMinutes, lastDays, localDateStr } from '../../lib/dates'
+import { formatMinutes, lastDays } from '../../lib/dates'
+import { useTodayIso } from '../../hooks/useTodayIso'
 
 const WEEKDAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
 const WEEKDAYS_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
@@ -13,7 +14,7 @@ export default function StudyStats({
   onOpenSubject?: (subjectId: string) => void
 }): React.JSX.Element {
   const { sessions, subjects } = useData()
-  const today = localDateStr()
+  const today = useTodayIso()
 
   const { perDay, max, weekTotal, bySubject } = useMemo(() => {
     const days = lastDays(7)
@@ -40,7 +41,9 @@ export default function StudyStats({
       .sort((a, b) => b.minutes - a.minutes)
 
     return { perDay: daily, max: maxMin, weekTotal: totalMin, bySubject: subjList }
-  }, [sessions, subjects])
+    // `today` fuerza el recálculo de lastDays(7) al cruzar la medianoche
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, subjects, today])
 
   return (
     <section className="glass space-y-5 p-5">

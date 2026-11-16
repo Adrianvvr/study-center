@@ -13,7 +13,7 @@ import {
   Trash2
 } from 'lucide-react'
 import type { FullSubject } from '../../lib/subjects'
-import { topicCompletedPhases, topicCounts } from '../../lib/subjects'
+import { topicCompletedPhases, topicCompletedUnits, topicCounts } from '../../lib/subjects'
 import type { TopicPhases } from '../../shared/types'
 
 interface TopicChecklistProps {
@@ -144,12 +144,16 @@ export default function TopicChecklist({
   const handleStepReviews = (topicId: string, delta: number): void => {
     const updated = topics.map((t) => {
       if (t.id !== topicId) return t
-      const nextRev = Math.max(0, (t.reviews ?? 0) + delta)
+      const prevRev = t.reviews ?? 0
+      const nextRev = Math.max(0, prevRev + delta)
       const meetsTarget = nextRev >= targetVueltas
+      // Solo en la primera vuelta (0 -> 1+) se marca «Leído» automáticamente;
+      // Resumen/Apuntes y Repasado quedan siempre bajo control manual.
+      const nextPhases = prevRev === 0 && nextRev > 0 ? { ...t.phases, read: true } : t.phases
       return {
         ...t,
         reviews: nextRev,
-        phases: nextRev > 0 ? { read: true, summary: true, reviewed: true } : t.phases,
+        phases: nextPhases,
         status: meetsTarget ? ('done' as const) : nextRev > 0 ? ('doing' as const) : t.status
       }
     })
@@ -408,16 +412,10 @@ export default function TopicChecklist({
             const isTargetMet =
               rev >= targetVueltas || (targetVueltas === 1 && completedPhases === 3)
 
-            let topicPct = 0
-            if (rev >= targetVueltas) {
-              topicPct = 100
-            } else if (rev > 0) {
-              topicPct = Math.min(100, Math.round((rev / targetVueltas) * 100))
-            } else if (completedPhases === 3) {
-              topicPct = Math.min(100, Math.round((1 / targetVueltas) * 100))
-            } else if (completedPhases > 0) {
-              topicPct = Math.min(100, Math.round((completedPhases / 3 / targetVueltas) * 100))
-            }
+            const topicPct = Math.min(
+              100,
+              Math.round((topicCompletedUnits(t, targetVueltas) / targetVueltas) * 100)
+            )
 
             return (
               <li

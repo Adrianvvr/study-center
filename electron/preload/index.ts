@@ -11,7 +11,11 @@ const api = {
       ipcRenderer.invoke(IPC.storeWrite, key, value),
     writeSync: <K extends StoreKey>(key: K, value: StoreSchema[K]): boolean =>
       ipcRenderer.sendSync(IPC.storeWriteSync, key, value),
-    path: (): Promise<string> => ipcRenderer.invoke(IPC.storePath)
+    path: (): Promise<string> => ipcRenderer.invoke(IPC.storePath),
+    openFolder: (): Promise<string> => ipcRenderer.invoke(IPC.storeOpenFolder)
+  },
+  win: {
+    setProgress: (progress: number): void => ipcRenderer.send(IPC.winProgress, progress)
   },
   audio: {
     list: (): Promise<{ name: string; url: string }[]> => ipcRenderer.invoke(IPC.audioList)

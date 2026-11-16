@@ -58,7 +58,20 @@ export interface PdfImage {
   src: string
 }
 
-export type PdfAnnotation = PdfStroke | PdfText | PdfImage
+export type PdfAnnotation = PdfStroke | PdfText | PdfImage | PdfHighlight
+
+/**
+ * Subrayado de texto real: rectángulos normalizados 0-1 [x, y, ancho, alto]
+ * alineados con cada línea del texto seleccionado.
+ */
+export interface PdfHighlight {
+  id: string
+  kind: 'highlight'
+  color: string
+  rects: [number, number, number, number][]
+  /** Texto subrayado (referencia) */
+  text?: string
+}
 
 /** Anotaciones de un documento, indexadas por número de página (1-based). */
 export type PdfAnnotations = Record<number, PdfAnnotation[]>
@@ -253,6 +266,8 @@ export const IPC = {
   storeWrite: 'store:write',
   storeWriteSync: 'store:write-sync',
   storePath: 'store:path',
+  storeOpenFolder: 'store:open-folder',
+  winProgress: 'win:progress',
   audioList: 'audio:list',
   pdfPick: 'pdf:pick',
   pdfRead: 'pdf:read',

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { basename } from 'path'
 import { join } from 'path'
 import { promises as fs, mkdirSync, writeFileSync } from 'fs'
@@ -48,6 +48,20 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC.storePath, () => dataDir())
+
+  ipcMain.handle(IPC.storeOpenFolder, async () => {
+    const dir = dataDir()
+    await fs.mkdir(dir, { recursive: true })
+    await shell.openPath(dir)
+    return dir
+  })
+
+  ipcMain.on(IPC.winProgress, (e, progress: unknown) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    if (!win || win.isDestroyed()) return
+    const p = typeof progress === 'number' && Number.isFinite(progress) ? progress : -1
+    win.setProgressBar(p < 0 ? -1 : Math.min(1, Math.max(0, p)))
+  })
 
   // ── PDFs: se quedan en su ubicación original; solo se guarda la ruta ──
   ipcMain.handle(IPC.pdfPick, async (e) => {

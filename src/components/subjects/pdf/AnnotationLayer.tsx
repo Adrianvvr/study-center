@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Maximize2, X } from 'lucide-react'
-import type { PdfAnnotation, PdfImage, PdfStroke, PdfText } from '../../../shared/types'
+import { Maximize2, Trash2, X } from 'lucide-react'
+import type {
+  PdfAnnotation,
+  PdfHighlight,
+  PdfImage,
+  PdfStroke,
+  PdfText
+} from '../../../shared/types'
+import { PDF_COLORS } from './highlightGeometry'
 
 export type AnnotationTool = 'none' | 'pen' | 'highlighter' | 'eraser' | 'text'
 
@@ -15,6 +22,8 @@ interface Props {
   size: number
   /** Ancho de página a escala 1, para normalizar grosores y textos */
   baseWidth: number
+  /** Capa de texto PDF.js sobre la página (para seleccionar subrayados existentes) */
+  textLayerRef?: React.RefObject<HTMLDivElement | null>
   onChange: (
     updater: (prev: PdfAnnotation[]) => PdfAnnotation[],
     opts?: { transient?: boolean }
@@ -94,6 +103,23 @@ function eraseStrokesAtSegment(
   const step = Math.max(0.004, radiusNorm * 0.45)
 
   for (const it of items) {
+    if (it.kind === 'highlight') {
+      const padX = radiusNorm
+      const padY = radiusNorm / (aspect || 1)
+      let hit = false
+      for (let s = 0; s <= 8 && !hit; s++) {
+        const k = s / 8
+        const px = p1[0] + (p2[0] - p1[0]) * k
+        const py = p1[1] + (p2[1] - p1[1]) * k
+        hit = it.rects.some(
+          ([rx, ry, rw, rh]) =>
+            px >= rx - padX && px <= rx + rw + padX && py >= ry - padY && py <= ry + rh + padY
+        )
+      }
+      if (hit) changed = true
+      else next.push(it)
+      continue
+    }
     if (it.kind !== 'stroke') {
       next.push(it)
       continue
@@ -206,6 +232,7 @@ export default function AnnotationLayer({
   color,
   size,
   baseWidth,
+  textLayerRef,
   onChange,
   readOnly = false
 }: Props): React.JSX.Element {
@@ -216,10 +243,13 @@ export default function AnnotationLayer({
   const eraserCursor = useRef<[number, number] | null>(null)
   const drag = useRef<{
     id: string
+    el: HTMLDivElement
     sx: number
     sy: number
     ox: number
     oy: number
+    nx: number
+    ny: number
     moved: boolean
     editable: boolean
   } | null>(null)
@@ -229,29 +259,39 @@ export default function AnnotationLayer({
   const resize = useRef<{
     id: string
     kind: 'text' | 'image'
+    el: HTMLElement
     sx: number
     sy: number
     ow: number
     oh: number
+    nw: number
+    nh: number
+    origWStyle: string
+    origHStyle: string
+    moved: boolean
   } | null>(null)
 
   const isEraser = tool === 'eraser' && !readOnly
-  const drawing = (tool === 'pen' || tool === 'highlighter') && !readOnly
+  // El subrayador trabaja seleccionando texto real en .textLayer, no pintando a mano
+  const drawing = tool === 'pen' && !readOnly
   const canvasInteractive = drawing || isEraser
   const textInteractive = (tool === 'text' || tool === 'none') && !readOnly
   const imgInteractive = tool === 'none' && !readOnly
+  const highlightSelectable = (tool === 'highlighter' || tool === 'none') && !readOnly
   const eraserRadiusNorm = (size * 3.5) / (baseWidth || 595)
 
-  const { strokes, texts, images } = useMemo(() => {
+  const { strokes, highlights, texts, images } = useMemo(() => {
     const s: PdfStroke[] = []
+    const hl: PdfHighlight[] = []
     const t: PdfText[] = []
     const im: PdfImage[] = []
     for (const it of items) {
       if (it.kind === 'stroke') s.push(it)
+      else if (it.kind === 'highlight') hl.push(it)
       else if (it.kind === 'text') t.push(it)
       else if (it.kind === 'image') im.push(it)
     }
-    return { strokes: s, texts: t, images: im }
+    return { strokes: s, highlights: hl, texts: t, images: im }
   }, [items])
 
   const needCanvas = strokes.length > 0 || canvasInteractive
@@ -289,15 +329,55 @@ export default function AnnotationLayer({
     const dpr = window.devicePixelRatio || 1
     canvas.width = Math.floor(width * dpr)
     canvas.height = Math.floor(height * dpr)
-    redraw()
     return () => {
       canvas.width = 0
       canvas.height = 0
     }
-  }, [needCanvas, width, height, redraw])
+  }, [needCanvas, width, height])
+
+  useEffect(() => {
+    if (!needCanvas) return
+    redraw()
+  }, [needCanvas, redraw])
 
   const activeEditingId = textInteractive ? editingId : null
-  const activeSelectedId = textInteractive || imgInteractive ? selectedId : null
+  const selectedItem = selectedId ? items.find((it) => it.id === selectedId) : undefined
+  const activeSelectedId =
+    selectedItem &&
+    ((selectedItem.kind === 'text' && textInteractive) ||
+      (selectedItem.kind === 'image' && imgInteractive) ||
+      (selectedItem.kind === 'highlight' && highlightSelectable))
+      ? selectedItem.id
+      : null
+  const selectedHighlight =
+    selectedItem?.kind === 'highlight' && activeSelectedId === selectedItem.id ? selectedItem : null
+
+  // Clic (sin arrastrar) sobre un subrayado existente para cambiar su color o borrarlo
+  useEffect(() => {
+    const el = textLayerRef?.current
+    if (!el || !highlightSelectable || highlights.length === 0) return
+    const onClick = (e: MouseEvent): void => {
+      const sel = window.getSelection()
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) return
+      const nx = (e.clientX - r.left) / r.width
+      const ny = (e.clientY - r.top) / r.height
+      for (let i = highlights.length - 1; i >= 0; i--) {
+        const hl = highlights[i]
+        if (
+          hl.rects.some(
+            ([rx, ry, rw, rh]) => nx >= rx && nx <= rx + rw && ny >= ry && ny <= ry + rh
+          )
+        ) {
+          setSelectedId(hl.id)
+          return
+        }
+      }
+    }
+    el.addEventListener('click', onClick)
+    return () => el.removeEventListener('click', onClick)
+  }, [textLayerRef, highlightSelectable, highlights])
 
   // Si sale de la herramienta borrador, limpiar el cursor circular del lienzo
   useEffect(() => {
@@ -401,7 +481,7 @@ export default function AnnotationLayer({
       redraw()
       return
     }
-    if (tool === 'pen' || tool === 'highlighter') {
+    if (tool === 'pen') {
       live.current = {
         id: crypto.randomUUID(),
         kind: 'stroke',
@@ -501,7 +581,7 @@ export default function AnnotationLayer({
     })
   }
 
-  // Arrastrar una nota la mueve; un clic sin arrastrar la selecciona y edita
+  // Arrastrar una nota o foto la mueve sin re-renderizar React en cada frame (GPU translate3d)
   const onItemDown = (
     e: React.PointerEvent<HTMLDivElement>,
     t: PdfText | PdfImage,
@@ -514,10 +594,13 @@ export default function AnnotationLayer({
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = {
       id: t.id,
+      el: e.currentTarget,
       sx: e.clientX,
       sy: e.clientY,
       ox: t.x,
       oy: t.y,
+      nx: t.x,
+      ny: t.y,
       moved: false,
       editable: t.kind === 'text'
     }
@@ -528,23 +611,37 @@ export default function AnnotationLayer({
     const dx = e.clientX - d.sx
     const dy = e.clientY - d.sy
     if (!d.moved && Math.hypot(dx, dy) < 4) return
-    d.moved = true
+    if (!d.moved) {
+      d.moved = true
+      d.el.style.willChange = 'transform'
+      d.el.style.cursor = 'grabbing'
+    }
     const nx = clamp(d.ox + dx / width, 0, 0.97)
     const ny = clamp(d.oy + dy / height, 0, 0.98)
-    onChange(
-      (prev) =>
-        prev.map((it) => (it.id === d.id && it.kind !== 'stroke' ? { ...it, x: nx, y: ny } : it)),
-      { transient: true }
-    )
+    d.nx = nx
+    d.ny = ny
+    const tx = (nx - d.ox) * width
+    const ty = (ny - d.oy) * height
+    d.el.style.transform = `translate3d(${tx}px, ${ty}px, 0)`
   }
-  const onItemUp = (): void => {
+  const onItemUp = (commit = true): void => {
     const d = drag.current
     drag.current = null
     if (!d) return
+    d.el.style.transform = ''
+    d.el.style.willChange = ''
+    d.el.style.cursor = ''
     setSelectedId(d.id)
-    if (d.moved) {
-      onChange((prev) => prev)
-    } else if (d.editable) {
+    if (d.moved && commit) {
+      d.el.style.left = `${d.nx * 100}%`
+      d.el.style.top = `${d.ny * 100}%`
+      const { id, nx, ny } = d
+      onChange((prev) =>
+        prev.map((it) =>
+          it.id === id && (it.kind === 'text' || it.kind === 'image') ? { ...it, x: nx, y: ny } : it
+        )
+      )
+    } else if (!d.moved && d.editable && commit) {
       setEditingId(d.id)
     }
   }
@@ -559,33 +656,56 @@ export default function AnnotationLayer({
     e.stopPropagation()
     e.preventDefault()
     setSelectedId(id)
-    const box = e.currentTarget.parentElement?.getBoundingClientRect()
-    if (!box) return
+    const parent = e.currentTarget.parentElement
+    const box = parent?.getBoundingClientRect()
+    if (!parent || !box) return
     e.currentTarget.setPointerCapture(e.pointerId)
-    resize.current = { id, kind, sx: e.clientX, sy: e.clientY, ow: box.width, oh: box.height }
+    resize.current = {
+      id,
+      kind,
+      el: parent,
+      sx: e.clientX,
+      sy: e.clientY,
+      ow: box.width,
+      oh: box.height,
+      nw: box.width / (width || 1),
+      nh: box.height / (height || 1),
+      origWStyle: parent.style.width,
+      origHStyle: parent.style.height,
+      moved: false
+    }
   }
   const onResizeMove = (e: React.PointerEvent<HTMLElement>): void => {
     const r = resize.current
     if (!r) return
+    r.moved = true
     const wpx = Math.max(r.kind === 'image' ? 32 : 56, r.ow + e.clientX - r.sx)
     const hpx = Math.max(28, r.oh + e.clientY - r.sy)
-    onChange(
-      (prev) =>
-        prev.map((it) => {
-          if (it.id !== r.id) return it
-          if (it.kind === 'image') return { ...it, w: clamp(wpx / width, 0.03, 1) }
-          if (it.kind === 'text')
-            return { ...it, w: clamp(wpx / width, 0.05, 1), h: clamp(hpx / height, 0.02, 1) }
-          return it
-        }),
-      { transient: true }
-    )
-  }
-  const onResizeUp = (): void => {
-    if (resize.current) {
-      resize.current = null
-      onChange((prev) => prev)
+    r.nw = clamp(wpx / width, r.kind === 'image' ? 0.03 : 0.05, 1)
+    r.nh = clamp(hpx / height, 0.02, 1)
+    r.el.style.width = `${r.nw * 100}%`
+    if (r.kind === 'text') {
+      r.el.style.height = `${r.nh * 100}%`
     }
+  }
+  const onResizeUp = (commit = true): void => {
+    const r = resize.current
+    if (!r) return
+    resize.current = null
+    if (!r.moved || !commit) {
+      r.el.style.width = r.origWStyle
+      r.el.style.height = r.origHStyle
+      return
+    }
+    const { id, kind, nw, nh } = r
+    onChange((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it
+        if (kind === 'image' && it.kind === 'image') return { ...it, w: nw }
+        if (kind === 'text' && it.kind === 'text') return { ...it, w: nw, h: nh }
+        return it
+      })
+    )
   }
 
   const resizeHandle = (id: string, kind: 'text' | 'image', active = false): React.JSX.Element => (
@@ -595,8 +715,8 @@ export default function AnnotationLayer({
       title="Arrastra para cambiar el tamaño"
       onPointerDown={(e) => onResizeDown(e, id, kind)}
       onPointerMove={onResizeMove}
-      onPointerUp={onResizeUp}
-      onPointerCancel={onResizeUp}
+      onPointerUp={() => onResizeUp(true)}
+      onPointerCancel={() => onResizeUp(false)}
       className={`absolute -right-2 -bottom-2 h-4 w-4 cursor-nwse-resize items-center justify-center rounded-full bg-accent text-bg shadow ${
         active ? 'flex' : 'hidden group-hover:flex'
       }`}
@@ -783,9 +903,104 @@ export default function AnnotationLayer({
 
   return (
     <>
+      {/* Subrayados de texto real: blend multiply para que el texto negro siga 100% nítido */}
+      {highlights.length > 0 && (
+        <div
+          style={{ width, height, mixBlendMode: 'multiply' }}
+          className="pointer-events-none absolute inset-0 z-[1]"
+        >
+          {highlights.map((hl) =>
+            hl.rects.map(([rx, ry, rw, rh], idx) => (
+              <div
+                key={`${hl.id}-${idx}`}
+                style={{
+                  left: `${rx * 100}%`,
+                  top: `${ry * 100}%`,
+                  width: `${rw * 100}%`,
+                  height: `${rh * 100}%`,
+                  backgroundColor: hl.color,
+                  opacity: hl.color.toLowerCase() === '#1f1f1f' ? 0.22 : 0.38
+                }}
+                className="absolute rounded-[2px]"
+              />
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Marco y minicontrol flotante del subrayado seleccionado */}
+      {selectedHighlight && selectedHighlight.rects.length > 0 && (
+        <div style={{ width, height }} className="pointer-events-none absolute inset-0 z-20">
+          {selectedHighlight.rects.map(([rx, ry, rw, rh], idx) => (
+            <div
+              key={`sel-${selectedHighlight.id}-${idx}`}
+              style={{
+                left: `${rx * 100}%`,
+                top: `${ry * 100}%`,
+                width: `${rw * 100}%`,
+                height: `${rh * 100}%`
+              }}
+              className="absolute rounded-[2px] ring-2 ring-accent-strong"
+            />
+          ))}
+          {(() => {
+            const [fx, fy, , fh] = selectedHighlight.rects[0]
+            const placeBelow = fy < 0.08
+            return (
+              <div
+                data-ann-item={selectedHighlight.id}
+                onMouseDown={(e) => e.preventDefault()}
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                  left: `${Math.min(fx, 0.72) * 100}%`,
+                  top: `${(placeBelow ? fy + fh : fy) * 100}%`
+                }}
+                className={`pointer-events-auto absolute flex items-center gap-1 rounded-lg border border-line bg-surface-strong px-1.5 py-1 text-ink shadow-lg ${
+                  placeBelow ? 'mt-1.5' : '-translate-y-full -mt-1.5'
+                }`}
+              >
+                {PDF_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-label={`Cambiar subrayado a color ${c}`}
+                    aria-pressed={selectedHighlight.color === c}
+                    onClick={() =>
+                      onChange((prev) =>
+                        prev.map((it) =>
+                          it.id === selectedHighlight.id && it.kind === 'highlight'
+                            ? { ...it, color: c }
+                            : it
+                        )
+                      )
+                    }
+                    style={{ background: c }}
+                    className={`h-4 w-4 rounded-full transition hover:scale-110 ${
+                      selectedHighlight.color === c
+                        ? 'ring-2 ring-accent-strong ring-offset-1 ring-offset-transparent'
+                        : ''
+                    }`}
+                  />
+                ))}
+                <span className="mx-0.5 h-3.5 w-px bg-line" />
+                <button
+                  type="button"
+                  aria-label="Eliminar subrayado"
+                  title="Eliminar subrayado (Supr)"
+                  onClick={() => removeItem(selectedHighlight.id)}
+                  className="rounded p-0.5 text-muted transition hover:bg-red-500/15 hover:text-red-400"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            )
+          })()}
+        </div>
+      )}
+
       {/* Fotos pegadas: debajo del lienzo para que los garabatos queden por encima */}
       {images.length > 0 && (
-        <div style={{ width, height }} className="pointer-events-none absolute inset-0">
+        <div style={{ width, height }} className="pointer-events-none absolute inset-0 z-10">
           {images.map((im) => {
             const isImgSelected = activeSelectedId === im.id && imgInteractive
             return (
@@ -794,13 +1009,14 @@ export default function AnnotationLayer({
                 data-ann-item={im.id}
                 onPointerDown={(e) => onItemDown(e, im, imgInteractive)}
                 onPointerMove={onItemMove}
-                onPointerUp={onItemUp}
-                onPointerCancel={onItemUp}
+                onPointerUp={() => onItemUp(true)}
+                onPointerCancel={() => onItemUp(false)}
                 style={{
                   left: `${im.x * 100}%`,
                   top: `${im.y * 100}%`,
                   width: `${im.w * 100}%`,
                   aspectRatio: `${1 / im.ratio}`,
+                  touchAction: imgInteractive ? 'none' : 'auto',
                   pointerEvents: imgInteractive ? 'auto' : 'none'
                 }}
                 className={`group absolute select-none ${
@@ -848,14 +1064,14 @@ export default function AnnotationLayer({
             pointerEvents: canvasInteractive ? 'auto' : 'none',
             cursor: isEraser ? 'cell' : drawing ? 'crosshair' : 'default'
           }}
-          className="absolute inset-0"
+          className="absolute inset-0 z-[11]"
         />
       )}
       {(texts.length > 0 || tool === 'text') && (
         <div
           onPointerDown={addText}
           style={{ width, height, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
-          className={`absolute inset-0 ${tool === 'text' ? 'cursor-text' : ''}`}
+          className={`absolute inset-0 z-[12] ${tool === 'text' ? 'cursor-text' : ''}`}
         >
           {texts.map((t) => {
             const sized = t.w !== undefined
@@ -929,9 +1145,14 @@ export default function AnnotationLayer({
                 data-ann-item={t.id}
                 onPointerDown={(e) => onItemDown(e, t)}
                 onPointerMove={onItemMove}
-                onPointerUp={onItemUp}
-                onPointerCancel={onItemUp}
-                style={{ ...pos, ...typo, pointerEvents: textInteractive ? 'auto' : 'none' }}
+                onPointerUp={() => onItemUp(true)}
+                onPointerCancel={() => onItemUp(false)}
+                style={{
+                  ...pos,
+                  ...typo,
+                  touchAction: textInteractive ? 'none' : 'auto',
+                  pointerEvents: textInteractive ? 'auto' : 'none'
+                }}
                 className={`group absolute rounded p-0.5 break-words whitespace-pre-wrap select-none ${
                   textInteractive
                     ? `cursor-grab hover:bg-white/40 hover:outline hover:outline-dashed ${

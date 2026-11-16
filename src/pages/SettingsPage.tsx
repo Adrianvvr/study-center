@@ -1,12 +1,34 @@
 import { useRef, useState } from 'react'
-import { AlertTriangle, Check, ImagePlus, Moon, Sun, Trash2, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  FolderOpen,
+  ImagePlus,
+  Moon,
+  Sun,
+  Trash2,
+  Upload,
+  X
+} from 'lucide-react'
 import { useSettings } from '../context/SettingsContext'
 import { useData } from '../context/DataContext'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import ShortcutsList from '../components/layout/ShortcutsList'
 import { PALETTES } from '../lib/palettes'
 import { THEMES, getThemeImage } from '../lib/themes'
-import type { Settings } from '../shared/types'
+import { localDateStr } from '../lib/dates'
+import { listAllDocs, loadAnnotations, restoreDocsMeta, saveAnnotations } from '../lib/pdfStore'
+import type {
+  AgendaData,
+  Note,
+  PdfAnnotations,
+  PdfDocMeta,
+  Reminder,
+  Settings,
+  StudySession,
+  Subject
+} from '../shared/types'
 
 const LAYOUTS: { id: Settings['layout']; label: string; desc: string }[] = [
   { id: 'default', label: 'Completo', desc: 'Menú lateral con texto' },
@@ -17,8 +39,9 @@ const LAYOUTS: { id: Settings['layout']; label: string; desc: string }[] = [
 const MAX_WALLPAPER = 4 * 1024 * 1024
 
 export default function SettingsPage(): React.JSX.Element {
-  const { settings, update, toggleTheme } = useSettings()
-  const { subjects, notes, reminders, resetForNewCourse } = useData()
+  const { settings, update, toggleTheme, replaceSettings } = useSettings()
+  const { subjects, notes, reminders, sessions, agenda, resetForNewCourse, restoreBackupData } =
+    useData()
   const [dangerModalOpen, setDangerModalOpen] = useState(false)
   const [confirmStep, setConfirmStep] = useState<1 | 2>(1)
   const [deleteSubjectNotes, setDeleteSubjectNotes] = useState(true)
@@ -26,7 +49,127 @@ export default function SettingsPage(): React.JSX.Element {
   const [resetHistoryAndAgenda, setResetHistoryAndAgenda] = useState(false)
   const [confirmWord, setConfirmWord] = useState('')
   const [doneBanner, setDoneBanner] = useState(false)
+  const [backupNotice, setBackupNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    null
+  )
   const dangerModalRef = useRef<HTMLDivElement>(null)
+  const backupInputRef = useRef<HTMLInputElement>(null)
+
+  const showBackupNotice = (kind: 'ok' | 'err', text: string): void => {
+    setBackupNotice({ kind, text })
+    setTimeout(() => setBackupNotice(null), 5000)
+  }
+
+  const exportBackup = async (): Promise<void> => {
+    try {
+      const pdfDocs = await listAllDocs().catch(() => [] as PdfDocMeta[])
+      const pdfAnnotations: Record<string, PdfAnnotations> = {}
+      for (const d of pdfDocs) {
+        try {
+          const ann = await loadAnnotations(d.id)
+          if (ann && Object.keys(ann).length > 0) pdfAnnotations[d.id] = ann
+        } catch {
+          /* ignore */
+        }
+      }
+      const payload = {
+        app: 'Study Center',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        settings,
+        subjects,
+        notes,
+        reminders,
+        sessions,
+        agenda,
+        pdfDocs,
+        pdfAnnotations
+      }
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `study-center-copia-${localDateStr()}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      showBackupNotice('ok', 'Copia de seguridad exportada correctamente.')
+    } catch {
+      showBackupNotice('err', 'No se pudo generar la copia de seguridad.')
+    }
+  }
+
+  const importBackup = async (e: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const raw = await file.text()
+      const parsed = JSON.parse(raw) as {
+        app?: string
+        settings?: Settings
+        subjects?: Subject[]
+        notes?: Note[]
+        reminders?: Reminder[]
+        sessions?: StudySession[]
+        agenda?: AgendaData
+        pdfDocs?: PdfDocMeta[]
+        pdfAnnotations?: Record<string, PdfAnnotations>
+      }
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        (!Array.isArray(parsed.subjects) && !Array.isArray(parsed.notes))
+      ) {
+        showBackupNotice('err', 'El archivo elegido no es una copia de seguridad válida.')
+        return
+      }
+      const subjCount = parsed.subjects?.length ?? 0
+      const noteCount = parsed.notes?.length ?? 0
+      const remCount = parsed.reminders?.length ?? 0
+      if (
+        !confirm(
+          `¿Restaurar esta copia de seguridad?\n\nContiene ${subjCount} asignaturas, ${noteCount} notas y ${remCount} recordatorios.\nReemplazará tus datos actuales.`
+        )
+      ) {
+        return
+      }
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        replaceSettings(parsed.settings)
+      }
+      restoreBackupData({
+        subjects: parsed.subjects,
+        notes: parsed.notes,
+        reminders: parsed.reminders,
+        sessions: parsed.sessions,
+        agenda: parsed.agenda
+      })
+      if (Array.isArray(parsed.pdfDocs) && parsed.pdfDocs.length > 0) {
+        await restoreDocsMeta(parsed.pdfDocs).catch(() => {})
+      }
+      if (parsed.pdfAnnotations && typeof parsed.pdfAnnotations === 'object') {
+        for (const [docId, ann] of Object.entries(parsed.pdfAnnotations)) {
+          await saveAnnotations(docId, ann).catch(() => {})
+        }
+      }
+      showBackupNotice('ok', '¡Copia de seguridad restaurada con éxito!')
+    } catch {
+      showBackupNotice('err', 'No se pudo leer el archivo de copia de seguridad.')
+    }
+  }
+
+  const openDataFolder = async (): Promise<void> => {
+    try {
+      if (typeof window.api.store.openFolder === 'function') {
+        await window.api.store.openFolder()
+      } else {
+        const dir = await window.api.store.path()
+        showBackupNotice('ok', `Ruta de datos: ${dir}`)
+      }
+    } catch {
+      const dir = await window.api.store.path().catch(() => '')
+      if (dir) showBackupNotice('ok', `Ruta de datos: ${dir}`)
+    }
+  }
 
   const openDangerModal = (): void => {
     setConfirmStep(1)
@@ -280,6 +423,54 @@ export default function SettingsPage(): React.JSX.Element {
           />
           Notificarme el mismo día de cada entrega o recordatorio
         </label>
+      </Card>
+
+      <Card title="Copia de seguridad y datos">
+        <p className="text-xs leading-relaxed text-muted">
+          Guarda una copia completa de tus asignaturas, temario, notas, agenda, historial Pomodoro y
+          anotaciones de PDFs en un único archivo para llevarla a otro equipo o tener un respaldo.
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={() => void exportBackup()}
+            className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-bg transition hover:opacity-90"
+          >
+            <Download size={15} /> Exportar copia (.json)
+          </button>
+          <button
+            type="button"
+            onClick={() => backupInputRef.current?.click()}
+            className="flex items-center gap-2 rounded-xl bg-accent-soft px-4 py-2 text-xs font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+          >
+            <Upload size={15} /> Importar copia…
+          </button>
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="sr-only"
+            onChange={(e) => void importBackup(e)}
+          />
+          <button
+            type="button"
+            onClick={() => void openDataFolder()}
+            title="Abrir la carpeta local donde Study Center guarda tus archivos"
+            className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:text-ink"
+          >
+            <FolderOpen size={15} /> Carpeta de datos
+          </button>
+        </div>
+        {backupNotice && (
+          <p
+            role="status"
+            className={`text-xs font-medium ${
+              backupNotice.kind === 'ok' ? 'text-accent-strong' : 'text-red-400'
+            }`}
+          >
+            {backupNotice.text}
+          </p>
+        )}
       </Card>
 
       <Card title="Atajos de teclado">

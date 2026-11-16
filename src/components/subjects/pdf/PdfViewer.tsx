@@ -4,6 +4,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Eraser,
   Eye,
   FilePlus,
@@ -25,7 +26,13 @@ import {
   ImagePlus,
   ClipboardPaste
 } from 'lucide-react'
-import type { PdfAnnotation, PdfAnnotations, PdfDocMeta, PdfImage } from '../../../shared/types'
+import type {
+  PdfAnnotation,
+  PdfAnnotations,
+  PdfDocMeta,
+  PdfHighlight,
+  PdfImage
+} from '../../../shared/types'
 import { pdfjs } from '../../../lib/pdfjs'
 import {
   getDocData,
@@ -34,20 +41,28 @@ import {
   saveAnnotationsSync
 } from '../../../lib/pdfStore'
 import AnnotationLayer, { type AnnotationTool } from './AnnotationLayer'
+import { PDF_COLORS, extractHighlightFromSelection } from './highlightGeometry'
 
-const COLORS = ['#1f1f1f', '#e5484d', '#3e63dd', '#30a46c', '#f5a524', '#a855f7']
 const SIZES = [2, 4, 6]
 const MIN_SCALE = 0.01
 const MAX_SCALE = 4
 const PAGE_PADDING = 56
 
 const TOOLS: { id: AnnotationTool; label: string; icon: React.ReactNode }[] = [
-  { id: 'none', label: 'Leer / mover notas', icon: <MousePointer2 size={15} /> },
-  { id: 'pen', label: 'Lápiz', icon: <Pen size={15} /> },
-  { id: 'highlighter', label: 'Subrayador', icon: <Highlighter size={15} /> },
+  {
+    id: 'none',
+    label: 'Leer / mover notas (también permite seleccionar y copiar texto)',
+    icon: <MousePointer2 size={15} />
+  },
+  { id: 'pen', label: 'Lápiz (dibujo libre)', icon: <Pen size={15} /> },
+  {
+    id: 'highlighter',
+    label: 'Subrayar texto (selecciona el texto que quieras subrayar)',
+    icon: <Highlighter size={15} />
+  },
   {
     id: 'eraser',
-    label: 'Borrador a mano (arrastra sobre lo pintado)',
+    label: 'Borrador (arrastra sobre trazos o subrayados)',
     icon: <Eraser size={15} />
   },
   { id: 'text', label: 'Texto: clic en la página y escribe', icon: <Type size={15} /> }
@@ -154,6 +169,7 @@ interface PageItemProps {
     opts?: { transient?: boolean }
   ) => void
   onRegisterRef: (index: number, el: HTMLDivElement | null) => void
+  onRegisterTextLayer: (key: string, el: HTMLDivElement | null) => void
 }
 
 /**
@@ -175,10 +191,22 @@ const PdfPageItem = memo(function PdfPageItem({
   size,
   readOnly,
   onUpdateForKey,
-  onRegisterRef
+  onRegisterRef,
+  onRegisterTextLayer
 }: PageItemProps): React.JSX.Element {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const textLayerRef = useRef<HTMLDivElement | null>(null)
+  const textLayerInstRef = useRef<InstanceType<typeof pdfjs.TextLayer> | null>(null)
+  const textContentCacheRef = useRef<{
+    pdfPage: number
+    content: Awaited<ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['getTextContent']>>
+    hasText: boolean
+  } | null>(null)
+  const renderScaleRef = useRef(renderScale)
+  useEffect(() => {
+    renderScaleRef.current = renderScale
+  })
   const [measuredSize, setMeasuredSize] = useState<{ w: number; h: number } | null>(null)
   const [near, setNear] = useState(() => pageIndex < 3)
 
@@ -203,6 +231,84 @@ const PdfPageItem = memo(function PdfPageItem({
 
   const cssW = Math.max(1, baseSize.w * renderScale)
   const cssH = Math.max(1, baseSize.h * renderScale)
+
+  // Capa de texto real de PDF.js (solo cuando la página es visible y no es página en blanco)
+  useEffect(() => {
+    const tlEl = textLayerRef.current
+    if (!near || spec.kind !== 'pdf' || !tlEl) return
+    let cancelled = false
+    let activePage: Awaited<ReturnType<PDFDocumentProxy['getPage']>> | null = null
+    let tl: InstanceType<typeof pdfjs.TextLayer> | null = null
+
+    ;(async () => {
+      const targetPageNum = Math.min(Math.max(1, spec.pdfPage), pdf.numPages)
+      const page = await pdf.getPage(targetPageNum)
+      activePage = page
+      if (cancelled) {
+        page.cleanup()
+        return
+      }
+      let cached = textContentCacheRef.current
+      if (!cached || cached.pdfPage !== targetPageNum) {
+        const content = await page.getTextContent()
+        if (cancelled) {
+          page.cleanup()
+          return
+        }
+        const hasText = content.items.some(
+          (it) => 'str' in it && typeof it.str === 'string' && it.str.trim().length > 0
+        )
+        cached = { pdfPage: targetPageNum, content, hasText }
+        textContentCacheRef.current = cached
+      }
+
+      tlEl.replaceChildren()
+      tlEl.dataset.hasText = cached.hasText ? '1' : '0'
+      const initialScale = renderScaleRef.current
+      const viewport = page.getViewport({ scale: initialScale })
+      tl = new pdfjs.TextLayer({
+        textContentSource: cached.content,
+        container: tlEl,
+        viewport
+      })
+      textLayerInstRef.current = tl
+      try {
+        await tl.render()
+      } catch {
+        return
+      }
+      if (cancelled) return
+      const endOfContent = document.createElement('div')
+      endOfContent.className = 'endOfContent'
+      tlEl.append(endOfContent)
+      if (renderScaleRef.current !== initialScale) {
+        tl.update({ viewport: page.getViewport({ scale: renderScaleRef.current }) })
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      tl?.cancel()
+      if (textLayerInstRef.current === tl) textLayerInstRef.current = null
+      tlEl.replaceChildren()
+      activePage?.cleanup()
+    }
+  }, [near, pdf, spec])
+
+  // Reajusta la capa de texto al hacer zoom sin volver a extraer el contenido del PDF
+  useEffect(() => {
+    const tl = textLayerInstRef.current
+    if (!near || spec.kind !== 'pdf' || !tl) return
+    let cancelled = false
+    void pdf.getPage(Math.min(Math.max(1, spec.pdfPage), pdf.numPages)).then((page) => {
+      if (!cancelled && textLayerInstRef.current === tl) {
+        tl.update({ viewport: page.getViewport({ scale: renderScale }) })
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [renderScale, near, pdf, spec])
 
   useEffect(() => {
     if (!near) return
@@ -264,18 +370,42 @@ const PdfPageItem = memo(function PdfPageItem({
     [readOnly, onUpdateForKey, pageKey]
   )
 
+  const textLayerInteractive =
+    spec.kind === 'pdf' && (tool === 'highlighter' || tool === 'none' || readOnly)
+
   return (
     <div
       ref={(el) => {
         wrapRef.current = el
         onRegisterRef(pageIndex, el)
       }}
+      data-page-blank={spec.kind === 'blank' ? '1' : undefined}
       className="relative mx-auto shrink-0 bg-white shadow-xl ring-1 ring-black/10"
       style={{ width: cssW, height: cssH }}
     >
       {near && (
         <>
           <canvas ref={canvasRef} style={{ width: cssW, height: cssH }} className="block" />
+          {spec.kind === 'pdf' && (
+            <div
+              ref={(el) => {
+                textLayerRef.current = el
+                onRegisterTextLayer(pageKey, el)
+              }}
+              style={
+                {
+                  '--total-scale-factor': renderScale,
+                  '--scale-round-x': '1px',
+                  '--scale-round-y': '1px',
+                  '--hl-selection':
+                    tool === 'highlighter' && !readOnly ? `${color}55` : 'rgba(0, 120, 255, 0.25)',
+                  pointerEvents: textLayerInteractive ? 'auto' : 'none',
+                  userSelect: textLayerInteractive ? 'text' : 'none'
+                } as React.CSSProperties
+              }
+              className={`textLayer ${tool === 'highlighter' && !readOnly ? 'z-[5]' : 'z-[2]'}`}
+            />
+          )}
           <AnnotationLayer
             width={cssW}
             height={cssH}
@@ -284,6 +414,7 @@ const PdfPageItem = memo(function PdfPageItem({
             color={color}
             size={size}
             baseWidth={baseSize.w}
+            textLayerRef={textLayerRef}
             onChange={handleChange}
             readOnly={readOnly}
           />
@@ -301,7 +432,11 @@ interface Props {
   onToggleSidebar: () => void
   expanded: boolean
   onToggleExpanded: () => void
+  /** Permite reubicar el archivo en disco si se movió o renombró sin perder sus anotaciones */
+  onRelocate?: () => void
 }
+
+const zoomStorageKey = (docId: string): string => `study-center:pdf-zoom:${docId}`
 
 /** Visor PDF.js continuo: scroll libre entre páginas con separación visual, zoom y anotaciones. */
 export default function PdfViewer({
@@ -310,7 +445,8 @@ export default function PdfViewer({
   sidebarOpen,
   onToggleSidebar,
   expanded,
-  onToggleExpanded
+  onToggleExpanded,
+  onRelocate
 }: Props): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -319,21 +455,65 @@ export default function PdfViewer({
   const scrollRafRef = useRef<number | null>(null)
   const pendingScrollRatio = useRef<number | null>(null)
 
+  const textLayerRefs = useRef<Map<string, HTMLDivElement | null>>(new Map())
   const registerPageRef = useCallback((idx: number, el: HTMLDivElement | null): void => {
     pageRefs.current[idx] = el
+  }, [])
+  const registerTextLayer = useCallback((key: string, el: HTMLDivElement | null): void => {
+    if (el) textLayerRefs.current.set(key, el)
+    else textLayerRefs.current.delete(key)
   }, [])
 
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [defaultSize, setDefaultSize] = useState({ w: 595, h: 842 })
   const [error, setError] = useState<string | null>(null)
   const [pageNum, setPageNum] = useState(1)
-  const [fit, setFit] = useState(true)
-  const [scale, setScale] = useState(1.25)
+  const [fit, setFit] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(zoomStorageKey(doc.id))
+      if (raw) {
+        const parsed = JSON.parse(raw) as { fit?: boolean }
+        if (typeof parsed.fit === 'boolean') return parsed.fit
+      }
+    } catch {
+      /* ignore */
+    }
+    return true
+  })
+  const [scale, setScale] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(zoomStorageKey(doc.id))
+      if (raw) {
+        const parsed = JSON.parse(raw) as { scale?: number }
+        if (
+          typeof parsed.scale === 'number' &&
+          parsed.scale >= MIN_SCALE &&
+          parsed.scale <= MAX_SCALE
+        ) {
+          return parsed.scale
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    return 1.25
+  })
   const [containerW, setContainerW] = useState(0)
 
-  const [viewMode, setViewMode] = useState<'view' | 'edit'>('edit')
+  const [viewMode, setViewMode] = useState<'view' | 'edit'>(() => {
+    try {
+      const raw = localStorage.getItem(zoomStorageKey(doc.id))
+      if (raw) {
+        const parsed = JSON.parse(raw) as { viewMode?: 'view' | 'edit' }
+        if (parsed.viewMode === 'view' || parsed.viewMode === 'edit') return parsed.viewMode
+      }
+    } catch {
+      /* ignore */
+    }
+    return 'edit'
+  })
   const [tool, setTool] = useState<AnnotationTool>('none')
-  const [color, setColor] = useState(COLORS[1])
+  const [color, setColor] = useState(PDF_COLORS[4])
   const [sizeIdx, setSizeIdx] = useState(1)
 
   const [docState, setDocState] = useState<DocState>({ pages: [], ann: {} })
@@ -369,9 +549,10 @@ export default function PdfViewer({
         if (!raw)
           throw new Error(
             docPath
-              ? `No se encontró el archivo en:\n${docPath}\n¿Se movió o se eliminó? Vuelve a añadirlo desde su nueva ubicación.`
+              ? `No se encontró el archivo en:\n${docPath}\n¿Se movió o se cambió de nombre?`
               : 'No se encontró el archivo en el almacenamiento local.'
           )
+        if (!cancelled) setError(null)
         // pdf.js transfiere (vacía) el ArrayBuffer subyacente
         const data =
           raw.byteOffset === 0 && raw.byteLength === raw.buffer.byteLength
@@ -437,7 +618,7 @@ export default function PdfViewer({
       void loadedDoc?.cleanup()
       void task?.destroy()
     }
-  }, [doc.id])
+  }, [doc.id, doc.path])
 
   // Ancho disponible (cambia al plegar/desplegar la barra lateral o al maximizar)
   useEffect(() => {
@@ -468,6 +649,15 @@ export default function PdfViewer({
       /* ignore */
     }
   }, [doc.id, pageNum, loaded])
+
+  // Recordar zoom y modo (Ver/Editar) por documento
+  useEffect(() => {
+    try {
+      localStorage.setItem(zoomStorageKey(doc.id), JSON.stringify({ fit, scale, viewMode }))
+    } catch {
+      /* ignore */
+    }
+  }, [doc.id, fit, scale, viewMode])
 
   // Mantener la posición relativa de lectura al hacer zoom
   const captureScrollRatio = useCallback((): void => {
@@ -754,18 +944,85 @@ export default function PdfViewer({
   // Fotos: Ctrl + V, clic derecho → pegar, o botón «Subir imagen». Se pegan en la página actual.
   const updateRef = useRef(update)
   const dimsRef = useRef(dims)
+  const colorRef = useRef(color)
+  const toolRef = useRef(tool)
+  const viewModeRef = useRef(viewMode)
   useEffect(() => {
     updateRef.current = update
     dimsRef.current = dims
+    colorRef.current = color
+    toolRef.current = tool
+    viewModeRef.current = viewMode
   })
   const [notice, setNotice] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; selectedText: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const hlDragRef = useRef<{ x: number; y: number; target: HTMLElement | null } | null>(null)
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => setNotice(null), 2800)
     return () => clearTimeout(t)
   }, [notice])
+
+  const highlightCurrentSelection = useCallback((): boolean => {
+    const sel = window.getSelection()
+    if (!sel || sel.isCollapsed) return false
+    const created: { key: string; hl: PdfHighlight }[] = []
+    for (const spec of docStateRef.current.pages) {
+      if (spec.kind !== 'pdf') continue
+      const k = pageKeyOf(spec)
+      const tlEl = textLayerRefs.current.get(k)
+      if (!tlEl) continue
+      const res = extractHighlightFromSelection(tlEl, sel)
+      if (res) {
+        created.push({
+          key: k,
+          hl: {
+            id: crypto.randomUUID(),
+            kind: 'highlight',
+            color: colorRef.current,
+            rects: res.rects,
+            text: res.text
+          }
+        })
+      }
+    }
+    if (created.length === 0) return false
+    applyDocState((s) => {
+      const nextAnn = { ...s.ann }
+      for (const { key, hl } of created) {
+        nextAnn[key] = [...(nextAnn[key] ?? []), hl]
+      }
+      return { ...s, ann: nextAnn }
+    })
+    sel.removeAllRanges()
+    return true
+  }, [applyDocState])
+
+  // Subrayar automáticamente al soltar el ratón después de seleccionar texto
+  useEffect(() => {
+    const onMouseUp = (e: MouseEvent): void => {
+      const dragInfo = hlDragRef.current
+      if (!dragInfo) return
+      hlDragRef.current = null
+      for (const el of textLayerRefs.current.values()) {
+        el?.classList.remove('selecting')
+      }
+      if (toolRef.current !== 'highlighter' || viewModeRef.current === 'view') return
+      const ok = highlightCurrentSelection()
+      if (!ok && Math.hypot(e.clientX - dragInfo.x, e.clientY - dragInfo.y) > 16) {
+        const blankPage = dragInfo.target?.closest('[data-page-blank="1"]')
+        const tl = dragInfo.target?.closest('.textLayer') as HTMLElement | null
+        if (blankPage) {
+          setNotice('Las páginas en blanco no tienen texto (usa el lápiz)')
+        } else if (tl?.dataset.hasText === '0') {
+          setNotice('Este PDF es una imagen sin texto seleccionable (usa el lápiz)')
+        }
+      }
+    }
+    window.addEventListener('mouseup', onMouseUp)
+    return () => window.removeEventListener('mouseup', onMouseUp)
+  }, [highlightCurrentSelection])
 
   useEffect(() => {
     if (!menu) return
@@ -868,7 +1125,7 @@ export default function PdfViewer({
     }
   }
 
-  const size = tool === 'highlighter' ? SIZES[sizeIdx] * 4 : SIZES[sizeIdx]
+  const size = SIZES[sizeIdx]
   const btn = (active: boolean): string =>
     `flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition ${
       active ? 'bg-accent text-bg' : 'bg-surface text-muted hover:text-ink'
@@ -1038,7 +1295,12 @@ export default function PdfViewer({
             <button
               key={t.id}
               type="button"
-              onClick={() => setTool(t.id)}
+              onClick={() => {
+                if (t.id !== 'none' && t.id !== 'highlighter') {
+                  window.getSelection()?.removeAllRanges()
+                }
+                setTool(t.id)
+              }}
               title={t.label}
               aria-label={t.label}
               aria-pressed={tool === t.id}
@@ -1075,7 +1337,7 @@ export default function PdfViewer({
           <span className="mx-1 h-5 w-px bg-line" />
 
           <div className="flex gap-1.5" role="group" aria-label="Color">
-            {COLORS.map((c) => (
+            {PDF_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
@@ -1181,17 +1443,43 @@ export default function PdfViewer({
       <div
         ref={scrollRef}
         onScroll={onScroll}
+        onMouseDown={(e) => {
+          if (e.button !== 0 || viewMode === 'view' || tool !== 'highlighter') return
+          hlDragRef.current = {
+            x: e.clientX,
+            y: e.clientY,
+            target: e.target as HTMLElement | null
+          }
+          for (const el of textLayerRefs.current.values()) {
+            el?.classList.add('selecting')
+          }
+        }}
         onContextMenu={(e) => {
           if (!pdf) return
           e.preventDefault()
-          setMenu({ x: e.clientX, y: e.clientY })
+          const selectedText = window.getSelection()?.toString().trim() ?? ''
+          setMenu({ x: e.clientX, y: e.clientY, selectedText })
         }}
         className="reader-bg min-h-0 flex-1 overflow-auto p-3 sm:p-6"
       >
         {error ? (
-          <p className="mx-auto mt-10 max-w-sm rounded-xl border border-dashed border-line p-6 text-center text-sm whitespace-pre-line break-all text-muted">
-            {error}
-          </p>
+          <div className="mx-auto mt-10 max-w-md space-y-4 rounded-xl border border-dashed border-line bg-surface/80 p-6 text-center text-sm text-muted">
+            <p className="whitespace-pre-line break-all">{error}</p>
+            {onRelocate && (
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onRelocate}
+                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-bg shadow-xs transition hover:opacity-90"
+                >
+                  Localizar archivo PDF…
+                </button>
+                <p className="text-[11px] text-muted">
+                  Tus subrayados y anotaciones de este documento se conservarán intactos.
+                </p>
+              </div>
+            )}
+          </div>
         ) : !pdf ? (
           <p className="mt-10 text-center text-sm text-muted">Abriendo documento…</p>
         ) : (
@@ -1216,6 +1504,7 @@ export default function PdfViewer({
                   readOnly={viewMode === 'view'}
                   onUpdateForKey={updateForKey}
                   onRegisterRef={registerPageRef}
+                  onRegisterTextLayer={registerTextLayer}
                 />
               )
             })}
@@ -1249,11 +1538,42 @@ export default function PdfViewer({
           <div
             role="menu"
             style={{
-              left: Math.min(menu.x, window.innerWidth - 210),
-              top: Math.min(menu.y, window.innerHeight - 130)
+              left: Math.min(menu.x, window.innerWidth - 220),
+              top: Math.min(menu.y, window.innerHeight - (menu.selectedText ? 210 : 130))
             }}
-            className="fixed z-50 w-48 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
+            className="fixed z-50 w-52 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
           >
+            {menu.selectedText && (
+              <>
+                {viewMode !== 'view' && (
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setMenu(null)
+                      highlightCurrentSelection()
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-accent-soft"
+                  >
+                    <Highlighter size={13} /> Subrayar selección
+                  </button>
+                )}
+                <button
+                  role="menuitem"
+                  type="button"
+                  onClick={() => {
+                    const txt = menu.selectedText
+                    setMenu(null)
+                    void navigator.clipboard.writeText(txt).then(() => setNotice('Texto copiado'))
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                >
+                  <Copy size={13} /> Copiar texto
+                </button>
+                <div className="my-1 border-t border-line/60" />
+              </>
+            )}
             <button
               role="menuitem"
               type="button"

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { useData } from '../context/DataContext'
@@ -28,6 +28,15 @@ export default function SubjectsPage({
   const selectedSubject = selectedState
     ? subjects.find((s) => s.id === selectedState.subjectId)
     : undefined
+
+  useEffect(() => {
+    if (!selectedSubject) return
+    try {
+      localStorage.setItem('study-center:last-subject', selectedSubject.id)
+    } catch {
+      /* ignore */
+    }
+  }, [selectedSubject])
 
   // Si hay una asignatura seleccionada, mostramos su vista detalle dedicada
   if (selectedSubject) {

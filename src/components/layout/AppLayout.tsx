@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { Undo2, X } from 'lucide-react'
 import Sidebar from './Sidebar'
 import RemindersWidget from '../reminders/RemindersWidget'
 import { useSettings } from '../../context/SettingsContext'
+import { useData } from '../../context/DataContext'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts'
 import { useExamAlerts } from '../../hooks/useExamAlerts'
@@ -41,7 +43,7 @@ function renderPage(
 ): React.JSX.Element {
   switch (page) {
     case 'home':
-      return <HomePage onNavigate={go} onOpenSubject={openSubject} />
+      return <HomePage onNavigate={go} onOpenSubject={openSubject} onOpenNotes={openNotes} />
     case 'agenda':
       return <AgendaPage />
     case 'settings':
@@ -82,6 +84,7 @@ export default function AppLayout(): React.JSX.Element {
   })
   const [helpOpen, setHelpOpen] = useState(false)
   const { settings, update, toggleTheme } = useSettings()
+  const { undoItem, dismissUndo } = useData()
   const pomo = usePomodoro()
   const layout = settings.layout
   const focus = layout === 'focus'
@@ -101,13 +104,17 @@ export default function AppLayout(): React.JSX.Element {
   useExamAlerts()
 
   // Al cambiar de página: vuelve arriba (el scroll es del <main>, compartido entre
-  // páginas) y actualiza el título de la ventana para saber dónde estás.
+  // páginas) y actualiza el título de la ventana (respetando el reloj Pomodoro si está activo).
   const mainRef = useRef<HTMLElement>(null)
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
     const label = NAV_ITEMS.find((n) => n.id === page)?.label
-    document.title = label ? `${label} · Study Center` : 'Study Center'
-  }, [page, notesNav.seq, subjectsNav.seq])
+    const pageTitle = label ? `${label} · Study Center` : 'Study Center'
+    document.documentElement.dataset.pageTitle = pageTitle
+    if (!pomo.running) {
+      document.title = pageTitle
+    }
+  }, [page, notesNav.seq, subjectsNav.seq, pomo.running])
 
   const openNotes = (opts?: { noteId?: string; subjectId?: string }): void => {
     setNotesNav((prev) => ({
@@ -212,6 +219,36 @@ export default function AppLayout(): React.JSX.Element {
         )}
       </main>
       {!focus && <RemindersWidget />}
+      <AnimatePresence>
+        {undoItem && (
+          <motion.div
+            key={undoItem.id}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className="glass fixed bottom-4 left-4 z-50 flex items-center gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:left-24"
+          >
+            <span className="max-w-60 truncate text-ink">Eliminado: {undoItem.label}</span>
+            <button
+              type="button"
+              onClick={undoItem.restore}
+              className="flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 font-semibold text-bg transition hover:opacity-90"
+            >
+              <Undo2 size={13} /> Deshacer
+            </button>
+            <button
+              type="button"
+              onClick={dismissUndo}
+              aria-label="Cerrar aviso"
+              className="rounded p-0.5 text-muted hover:text-ink"
+            >
+              <X size={13} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
       <RewardOverlay />
       <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>

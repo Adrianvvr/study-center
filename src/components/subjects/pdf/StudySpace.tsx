@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import {
   BookOpen,
   FileText,
+  FolderSearch,
   MoreVertical,
   PanelLeftOpen,
   Pencil,
@@ -155,11 +156,27 @@ export default function StudySpace({
     if (activeId === d.id) select(null)
     try {
       localStorage.removeItem(`study-center:pdf-page:${d.id}`)
+      localStorage.removeItem(`study-center:pdf-zoom:${d.id}`)
     } catch {
       /* ignore */
     }
     await deleteDoc(d.id)
     await refresh()
+  }
+
+  /** Reubica un PDF que se movió o renombró en el equipo sin perder sus anotaciones. */
+  const relocateDoc = async (d: PdfDocMeta): Promise<void> => {
+    setMenuId(null)
+    setError(null)
+    try {
+      const picked = await window.api.pdf.pick()
+      const info = picked[0]
+      if (!info) return
+      await updateDoc(d.id, { path: info.path, size: info.size })
+      await refresh()
+    } catch {
+      setError('No se pudo actualizar la ubicación del archivo.')
+    }
   }
 
   const startRename = (d: PdfDocMeta): void => {
@@ -374,6 +391,15 @@ export default function StudySpace({
                           <button
                             role="menuitem"
                             type="button"
+                            onClick={() => void relocateDoc(d)}
+                            title="Si moviste el PDF de carpeta, actualízalo sin perder tus anotaciones"
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                          >
+                            <FolderSearch size={13} /> Localizar archivo…
+                          </button>
+                          <button
+                            role="menuitem"
+                            type="button"
                             onClick={() => void remove(d)}
                             className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
                           >
@@ -410,6 +436,7 @@ export default function StudySpace({
                 onToggleSidebar={() => setSidebarOpen((o) => !o)}
                 expanded={expanded}
                 onToggleExpanded={() => setExpanded((x) => !x)}
+                onRelocate={() => void relocateDoc(active)}
               />
             </Suspense>
           ) : (

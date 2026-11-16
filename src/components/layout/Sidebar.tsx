@@ -41,42 +41,21 @@ function SidebarPomodoro({
           : activeOrPaused
             ? 'border-line bg-surface-strong/75'
             : 'border-line/60 bg-surface/50 hover:border-line'
-      } p-1.5`}
+      } ${compact ? 'p-1' : 'p-1 lg:p-1.5'}`}
     >
-      <div className="flex items-center justify-between gap-1.5">
-        <button
-          type="button"
-          onClick={onOpenPomodoro}
-          aria-label={`Abrir Pomodoro. ${phaseLabel}, quedan ${mm}:${ss}${subject ? `, ${subject.name}` : ''}`}
-          title={`${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''} (clic para abrir Pomodoro)`}
-          className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left ${
-            compact ? 'justify-center' : 'justify-center lg:justify-start'
-          }`}
-        >
-          <span
-            className={`h-2 w-2 shrink-0 rounded-full ${running ? 'animate-pulse' : ''}`}
-            style={{
-              backgroundColor: subject?.color ?? (running ? 'var(--accent-strong)' : 'var(--muted)')
-            }}
-          />
-          {!compact && (
-            <div className="hidden min-w-0 flex-1 lg:block">
-              <p className="font-mono text-xs font-bold tabular-nums text-ink">
-                {mm}:{ss}
-              </p>
-              <p className="truncate text-[10px] text-muted">
-                {subject ? subject.name : phaseLabel}
-              </p>
-            </div>
-          )}
-        </button>
-
+      <div
+        className={`flex items-center gap-1 ${
+          compact ? 'flex-col' : 'flex-col lg:flex-row lg:justify-between lg:gap-1.5'
+        }`}
+      >
         <button
           type="button"
           onClick={running ? pause : start}
           aria-label={running ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}
           title={running ? 'Pausar (Espacio)' : `Iniciar ${phaseLabel.toLowerCase()} (Espacio)`}
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${
+            compact ? '' : 'lg:order-2'
+          } ${
             running
               ? 'bg-accent text-bg shadow-xs'
               : 'bg-accent-soft text-accent-strong hover:bg-accent hover:text-bg'
@@ -84,12 +63,44 @@ function SidebarPomodoro({
         >
           {running ? <Pause size={13} /> : <Play size={13} />}
         </button>
+
+        <button
+          type="button"
+          onClick={onOpenPomodoro}
+          aria-label={`Abrir Pomodoro. ${phaseLabel}, quedan ${mm}:${ss}${subject ? `, ${subject.name}` : ''}`}
+          title={`${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''} (clic para abrir Pomodoro)`}
+          className={`flex min-w-0 items-center gap-1 rounded-lg py-0.5 text-left transition hover:bg-accent-soft/60 ${
+            compact
+              ? 'w-full justify-center px-0.5'
+              : 'w-full justify-center px-0.5 lg:order-1 lg:w-auto lg:flex-1 lg:justify-start lg:gap-2 lg:px-1.5 lg:py-1'
+          }`}
+        >
+          <span
+            className={`shrink-0 rounded-full ${
+              compact ? 'h-1.5 w-1.5' : 'h-1.5 w-1.5 lg:h-2 lg:w-2'
+            } ${running ? 'animate-pulse' : ''}`}
+            style={{
+              backgroundColor: subject?.color ?? (running ? 'var(--accent-strong)' : 'var(--muted)')
+            }}
+          />
+          <div className={compact ? 'min-w-0' : 'min-w-0 lg:flex-1'}>
+            <p
+              className={`font-mono tabular-nums ${
+                compact
+                  ? 'text-[10px] font-semibold text-accent-strong'
+                  : 'text-[10px] font-semibold text-accent-strong lg:text-xs lg:font-bold lg:text-ink'
+              }`}
+            >
+              {mm}:{ss}
+            </p>
+            {!compact && (
+              <p className="hidden truncate text-[10px] text-muted lg:block">
+                {subject ? subject.name : phaseLabel}
+              </p>
+            )}
+          </div>
+        </button>
       </div>
-      {compact && activeOrPaused && (
-        <p className="mt-0.5 text-center font-mono text-[10px] font-semibold tabular-nums text-accent-strong">
-          {mm}:{ss}
-        </p>
-      )}
     </div>
   )
 }
@@ -103,7 +114,11 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
         compact ? 'w-[72px] items-center' : 'w-[72px] items-center lg:w-48 lg:items-stretch xl:w-56'
       }`}
     >
-      <div className="mb-4 flex items-center gap-2.5 px-2 pt-2 text-accent-strong">
+      <div
+        className={`mb-2 flex items-center gap-2.5 pt-2 text-accent-strong lg:mb-4 ${
+          compact ? 'justify-center px-0' : 'justify-center px-0 lg:justify-start lg:px-2'
+        }`}
+      >
         <img
           src={logoUrl}
           alt="Study Center"
@@ -114,7 +129,10 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
         )}
       </div>
 
-      <nav className="flex flex-col gap-1" aria-label="Navegación principal">
+      <nav
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+        aria-label="Navegación principal"
+      >
         {NAV_ITEMS.map(({ id, label, icon: Icon }, i) => {
           const active = page === id
           return (
@@ -126,8 +144,8 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
               aria-keyshortcuts={`Control+${i + 1}`}
               aria-current={active ? 'page' : undefined}
               className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                active ? 'text-accent-strong' : 'text-muted hover:text-ink'
-              }`}
+                compact ? 'justify-center' : 'justify-center lg:justify-start'
+              } ${active ? 'text-accent-strong' : 'text-muted hover:text-ink'}`}
             >
               {active && (
                 <motion.span

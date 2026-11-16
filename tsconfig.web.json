@@ -8,6 +8,7 @@
   ],
   "compilerOptions": {
     "composite": true,
+    "outDir": "out/.tsc/web",
     "jsx": "react-jsx",
     "baseUrl": ".",
     "paths": {
