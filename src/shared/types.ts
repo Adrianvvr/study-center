@@ -272,6 +272,7 @@ export const IPC = {
   pdfPick: 'pdf:pick',
   pdfRead: 'pdf:read',
   pdfStat: 'pdf:stat',
+  pdfRelinkFolder: 'pdf:relink-folder',
   annLoad: 'pdf:ann-load',
   annSave: 'pdf:ann-save',
   annSaveSync: 'pdf:ann-save-sync',

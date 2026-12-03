@@ -13,6 +13,7 @@ import { usePomodoro } from '../../context/PomodoroContext'
 import ShortcutsModal from './ShortcutsModal'
 import HomePage from '../../pages/HomePage'
 import RewardOverlay from '../pomodoro/RewardOverlay'
+import ErrorBoundary from '../ui/ErrorBoundary'
 
 // El resto de páginas se cargan bajo demanda al visitarlas
 const AgendaPage = lazy(() => import('../../pages/AgendaPage'))
@@ -194,18 +195,20 @@ export default function AppLayout(): React.JSX.Element {
               page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
             }`}
           >
-            <Suspense
-              fallback={
-                <div
-                  role="status"
-                  className="flex h-40 items-center justify-center text-xs text-muted"
-                >
-                  Cargando…
-                </div>
-              }
-            >
-              {renderPage(page, navigate, notesNav, subjectsNav, openNotes, openSubject)}
-            </Suspense>
+            <ErrorBoundary resetKey={page} label="esta sección">
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    className="flex h-40 items-center justify-center text-xs text-muted"
+                  >
+                    Cargando…
+                  </div>
+                }
+              >
+                {renderPage(page, navigate, notesNav, subjectsNav, openNotes, openSubject)}
+              </Suspense>
+            </ErrorBoundary>
           </motion.div>
         </AnimatePresence>
         {focus && (

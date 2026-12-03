@@ -2,7 +2,7 @@ import type { PdfAnnotations, PdfDocMeta } from '../shared/types'
 
 /**
  * Almacenamiento de PDFs y anotaciones en IndexedDB.
- * Los archivos pesados no se mezclan con el JSON de lowdb (settings, asignaturas…).
+ * Los archivos pesados no se mezclan con el store JSON local (settings, asignaturas…).
  *
  *  - meta:        metadatos del PDF (índice por subjectId)
  *  - files:       el Blob del PDF (clave = id del documento)

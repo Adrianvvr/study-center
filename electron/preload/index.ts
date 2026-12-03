@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
 import { IPC, StoreKey, StoreSchema } from '../../src/shared/types'
 
 // Custom APIs for renderer
@@ -21,10 +20,14 @@ const api = {
     list: (): Promise<{ name: string; url: string }[]> => ipcRenderer.invoke(IPC.audioList)
   },
   pdf: {
-    pick: (): Promise<{ path: string; name: string; size: number }[]> =>
-      ipcRenderer.invoke(IPC.pdfPick),
+    pick: (multi = true): Promise<{ path: string; name: string; size: number }[]> =>
+      ipcRenderer.invoke(IPC.pdfPick, multi),
     stat: (p: string): Promise<{ path: string; name: string; size: number } | null> =>
       ipcRenderer.invoke(IPC.pdfStat, p),
+    relinkFolder: (
+      items: { id: string; path: string }[]
+    ): Promise<{ id: string; path: string; size: number }[]> =>
+      ipcRenderer.invoke(IPC.pdfRelinkFolder, items),
     read: (p: string): Promise<Uint8Array | null> => ipcRenderer.invoke(IPC.pdfRead, p),
     pathOf: (f: File): string => webUtils.getPathForFile(f),
     annLoad: (id: string): Promise<unknown> => ipcRenderer.invoke(IPC.annLoad, id),
@@ -38,19 +41,8 @@ const api = {
 
 export type Api = typeof api
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
-  }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
+try {
+  contextBridge.exposeInMainWorld('api', api)
+} catch (error) {
+  console.error(error)
 }

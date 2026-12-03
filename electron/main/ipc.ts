@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { basename } from 'path'
-import { join } from 'path'
+import { basename, join, win32 } from 'path'
 import { promises as fs, mkdirSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { IPC } from '../../src/shared/types'
@@ -64,16 +63,82 @@ export function registerIpcHandlers(): void {
   })
 
   // ── PDFs: se quedan en su ubicación original; solo se guarda la ruta ──
-  ipcMain.handle(IPC.pdfPick, async (e) => {
+  ipcMain.handle(IPC.pdfPick, async (e, multi: unknown = true) => {
     const win = BrowserWindow.fromWebContents(e.sender)
+    const props: ('openFile' | 'multiSelections')[] =
+      multi === false ? ['openFile'] : ['openFile', 'multiSelections']
     const opts = {
       title: 'Añadir PDFs',
-      properties: ['openFile', 'multiSelections'] as ('openFile' | 'multiSelections')[],
+      properties: props,
       filters: [{ name: 'PDF', extensions: ['pdf'] }]
     }
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (r.canceled) return []
     return Promise.all(r.filePaths.map(pdfInfo))
+  })
+
+  ipcMain.handle(IPC.pdfRelinkFolder, async (e, items: unknown) => {
+    if (!Array.isArray(items)) return []
+    const valid = items.filter(
+      (x): x is { id: string; path: string } =>
+        Boolean(x) &&
+        typeof x === 'object' &&
+        typeof (x as { id?: unknown }).id === 'string' &&
+        typeof (x as { path?: unknown }).path === 'string'
+    )
+    if (!valid.length) return []
+
+    const win = BrowserWindow.fromWebContents(e.sender)
+    const opts = {
+      title: 'Buscar PDFs en carpeta',
+      properties: ['openDirectory'] as 'openDirectory'[]
+    }
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (r.canceled || !r.filePaths[0]) return []
+
+    const pdfByName = new Map<string, string>()
+    const MAX_DEPTH = 8
+    const MAX_ENTRIES = 50_000
+    let seen = 0
+
+    async function walk(dir: string, depth: number): Promise<void> {
+      if (depth > MAX_DEPTH || seen >= MAX_ENTRIES) return
+      let entries
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true })
+      } catch {
+        return
+      }
+      for (const entry of entries) {
+        if (seen >= MAX_ENTRIES) return
+        seen++
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+          await walk(join(dir, entry.name), depth + 1)
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.pdf')) {
+          const key = entry.name.toLowerCase()
+          if (!pdfByName.has(key)) pdfByName.set(key, join(dir, entry.name))
+        }
+      }
+    }
+
+    await walk(r.filePaths[0], 0)
+
+    const found: { id: string; path: string; size: number }[] = []
+    for (const item of valid) {
+      const name = (
+        item.path.includes('\\') ? win32.basename(item.path) : basename(item.path)
+      ).toLowerCase()
+      const target = pdfByName.get(name)
+      if (!target) continue
+      try {
+        const info = await pdfInfo(target)
+        found.push({ id: item.id, path: info.path, size: info.size })
+      } catch {
+        /* ignore unreadable match */
+      }
+    }
+    return found
   })
 
   ipcMain.handle(IPC.pdfStat, async (_e, p: unknown) => {

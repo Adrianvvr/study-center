@@ -1,10 +1,11 @@
-import { app, shell, BrowserWindow, ipcMain, screen, nativeImage } from 'electron'
+import { app, shell, BrowserWindow, screen, nativeImage } from 'electron'
 import { join } from 'path'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import iconPng from '../../resources/icon.png?asset'
 import iconIco from '../../resources/icon.ico?asset'
 import { registerIpcHandlers } from './ipc'
+import { isSafeExternalUrl } from './security'
 import { dataDir } from './store'
 
 // Nombre oficial de la aplicación
@@ -83,7 +84,9 @@ function createWindow(): void {
     icon: appIcon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
     }
   })
 
@@ -100,9 +103,16 @@ function createWindow(): void {
     saveWindowState(mainWindow)
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isSafeExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
+  })
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const devUrl = process.env['ELECTRON_RENDERER_URL']
+    if (is.dev && devUrl && url.startsWith(devUrl)) return
+    event.preventDefault()
+    if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -127,9 +137,6 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
 
   // Persistencia local (settings, notas, asignaturas, recordatorios)
   registerIpcHandlers()

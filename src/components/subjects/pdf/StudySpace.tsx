@@ -8,11 +8,13 @@ import {
   Pencil,
   Search,
   Trash2,
+  TriangleAlert,
   Upload,
   X
 } from 'lucide-react'
 import type { PdfDocMeta } from '../../../shared/types'
-import { addDocByPath, deleteDoc, listDocs, updateDoc } from '../../../lib/pdfStore'
+import { addDocByPath, deleteDoc, listAllDocs, listDocs, updateDoc } from '../../../lib/pdfStore'
+import ErrorBoundary from '../../ui/ErrorBoundary'
 
 // pdf.js es pesado: solo se descarga al abrir un documento
 const PdfViewer = lazy(() => import('./PdfViewer'))
@@ -41,6 +43,8 @@ export default function StudySpace({
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [missing, setMissing] = useState<Set<string>>(() => new Set())
   const [dragging, setDragging] = useState(false)
   const [menuId, setMenuId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -84,6 +88,20 @@ export default function StudySpace({
       cancelled = true
     }
   }, [subjectId, initialDocId, onDocsChange])
+
+  // Comprobar proactivamente si los PDFs vinculados siguen existiendo en disco
+  useEffect(() => {
+    let cancelled = false
+    const withPath = docs.filter((d): d is PdfDocMeta & { path: string } => Boolean(d.path))
+    Promise.all(
+      withPath.map(async (d) => ((await window.api.pdf.stat(d.path)) ? null : d.id))
+    ).then((ids) => {
+      if (!cancelled) setMissing(new Set(ids.filter((id): id is string => id !== null)))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [docs])
 
   // Esc cierra primero el menú de opciones o sale de pantalla completa
   useEffect(() => {
@@ -168,14 +186,48 @@ export default function StudySpace({
   const relocateDoc = async (d: PdfDocMeta): Promise<void> => {
     setMenuId(null)
     setError(null)
+    setNotice(null)
     try {
-      const picked = await window.api.pdf.pick()
+      const picked = await window.api.pdf.pick(false)
       const info = picked[0]
       if (!info) return
       await updateDoc(d.id, { path: info.path, size: info.size })
       await refresh()
     } catch {
       setError('No se pudo actualizar la ubicación del archivo.')
+    }
+  }
+
+  /** Busca en una carpeta todos los PDFs perdidos por nombre de archivo sin perder anotaciones. */
+  const relinkFromFolder = async (): Promise<void> => {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const allDocs = await listAllDocs()
+      const withPath = allDocs.filter((d): d is PdfDocMeta & { path: string } => Boolean(d.path))
+      const checks = await Promise.all(
+        withPath.map(async (d) =>
+          (await window.api.pdf.stat(d.path)) ? null : { id: d.id, path: d.path }
+        )
+      )
+      const lost = checks.filter((x): x is { id: string; path: string } => x !== null)
+      if (!lost.length) {
+        await refresh()
+        return
+      }
+      const found = await window.api.pdf.relinkFolder(lost)
+      if (found.length > 0) {
+        await Promise.all(found.map((f) => updateDoc(f.id, { path: f.path, size: f.size })))
+        await refresh()
+        setNotice(`Se reubicaron ${found.length} de ${lost.length} documentos.`)
+      } else {
+        setNotice('No se encontró ninguno en esa carpeta.')
+      }
+    } catch {
+      setError('No se pudo buscar en la carpeta seleccionada.')
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -267,6 +319,29 @@ export default function StudySpace({
                   {error}
                 </p>
               )}
+              {notice && (
+                <p role="status" className="text-xs font-medium text-accent-strong">
+                  {notice}
+                </p>
+              )}
+              {missing.size > 0 && (
+                <div className="space-y-1.5 rounded-xl border border-red-400/30 bg-red-500/10 p-2.5 text-xs">
+                  <p className="flex items-start gap-1.5 text-red-300">
+                    <TriangleAlert size={14} className="mt-0.5 shrink-0 text-red-400" />
+                    <span>
+                      {missing.size} PDF(s) no encontrados (¿cambiaste de PC o de carpeta?)
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void relinkFromFolder()}
+                    disabled={busy}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-medium text-ink transition hover:bg-accent-soft disabled:opacity-50"
+                  >
+                    <FolderSearch size={13} /> Buscar en carpeta…
+                  </button>
+                </div>
+              )}
               {docs.length >= 4 && (
                 <div className="relative">
                   <Search
@@ -310,6 +385,7 @@ export default function StudySpace({
               )}
               {filteredDocs.map((d) => {
                 const isActive = d.id === activeId
+                const isMissing = missing.has(d.id)
                 return (
                   <li key={d.id} className="relative">
                     {renamingId === d.id ? (
@@ -339,20 +415,29 @@ export default function StudySpace({
                           type="button"
                           onClick={() => select(d.id)}
                           aria-current={isActive ? 'true' : undefined}
+                          title={isMissing && d.path ? `No encontrado: ${d.path}` : d.name}
                           className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 text-left"
                         >
-                          <FileText
-                            size={18}
-                            className={`shrink-0 ${isActive ? 'text-accent-strong' : 'text-muted'}`}
-                          />
+                          {isMissing ? (
+                            <TriangleAlert size={18} className="shrink-0 text-red-400" />
+                          ) : (
+                            <FileText
+                              size={18}
+                              className={`shrink-0 ${isActive ? 'text-accent-strong' : 'text-muted'}`}
+                            />
+                          )}
                           <span className="min-w-0 flex-1">
                             <span
                               className={`block truncate text-sm ${isActive ? 'font-semibold' : 'font-medium'}`}
-                              title={d.name}
+                              title={isMissing && d.path ? `No encontrado: ${d.path}` : d.name}
                             >
                               {d.name}
                             </span>
-                            <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
+                            {isMissing ? (
+                              <span className="text-[11px] text-red-400">No encontrado</span>
+                            ) : (
+                              <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
+                            )}
                           </span>
                           {d.pages !== undefined && (
                             <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-accent-strong">
@@ -418,27 +503,33 @@ export default function StudySpace({
         {/* ── Área central de estudio ─────────────────────────────────── */}
         <main className="min-w-0 flex-1">
           {active ? (
-            <Suspense
-              fallback={
-                <div
-                  role="status"
-                  className="reader-bg flex h-full items-center justify-center text-sm text-muted"
-                >
-                  Abriendo visor…
-                </div>
-              }
+            <ErrorBoundary
+              resetKey={`${active.id}|${active.path ?? ''}`}
+              label="el visor PDF"
+              compact
             >
-              <PdfViewer
-                key={active.id}
-                doc={active}
-                onPages={handleActivePages}
-                sidebarOpen={sidebarOpen}
-                onToggleSidebar={() => setSidebarOpen((o) => !o)}
-                expanded={expanded}
-                onToggleExpanded={() => setExpanded((x) => !x)}
-                onRelocate={() => void relocateDoc(active)}
-              />
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    className="reader-bg flex h-full items-center justify-center text-sm text-muted"
+                  >
+                    Abriendo visor…
+                  </div>
+                }
+              >
+                <PdfViewer
+                  key={`${active.id}|${active.path ?? ''}`}
+                  doc={active}
+                  onPages={handleActivePages}
+                  sidebarOpen={sidebarOpen}
+                  onToggleSidebar={() => setSidebarOpen((o) => !o)}
+                  expanded={expanded}
+                  onToggleExpanded={() => setExpanded((x) => !x)}
+                  onRelocate={() => void relocateDoc(active)}
+                />
+              </Suspense>
+            </ErrorBoundary>
           ) : (
             <div className="reader-bg relative flex h-full items-center justify-center p-8">
               {!sidebarOpen && (
