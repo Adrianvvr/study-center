@@ -26,6 +26,7 @@ export function SettingsProvider({ children }: { children: ReactNode }): React.J
     const themed = getTheme(settings.themeId)
     root.dataset.theme = settings.theme
     root.dataset.layout = settings.layout
+    root.dataset.veil = settings.wallpaperVeil ?? 'balanced'
     // El tema temático fija el matiz; el fondo propio solo sustituye la imagen
     root.style.setProperty('--hue', String((themed ?? getPalette(settings.palette)).hue))
     // Prioridad: imagen propia > fondo elegido de la galería > fondo del tema
@@ -41,6 +42,7 @@ export function SettingsProvider({ children }: { children: ReactNode }): React.J
   }, [
     settings.theme,
     settings.layout,
+    settings.wallpaperVeil,
     settings.palette,
     settings.wallpaper,
     settings.wallpaperId,

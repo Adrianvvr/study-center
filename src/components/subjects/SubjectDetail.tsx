@@ -446,7 +446,7 @@ export default function SubjectDetail({
       {/* ── SECCIONES INDIVIDUALES ─────────────────────────────────────────── */}
       {activeTab === 'docs' && (
         <StudySpace
-          subjectId={subject.id}
+          subject={subject}
           initialDocId={initialDocId}
           onDocsChange={handleDocsChanged}
         />

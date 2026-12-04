@@ -36,6 +36,12 @@ const LAYOUTS: { id: Settings['layout']; label: string; desc: string }[] = [
   { id: 'focus', label: 'Concentración', desc: 'Sin menú ni widgets' }
 ]
 
+const VEILS: { id: NonNullable<Settings['wallpaperVeil']>; label: string }[] = [
+  { id: 'clear', label: 'Nítido' },
+  { id: 'balanced', label: 'Equilibrado' },
+  { id: 'strong', label: 'Lectura' }
+]
+
 const MAX_WALLPAPER = 4 * 1024 * 1024
 
 export default function SettingsPage(): React.JSX.Element {
@@ -234,73 +240,129 @@ export default function SettingsPage(): React.JSX.Element {
         </div>
       </Card>
 
-      <Card title="Temas">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {THEMES.map((t) => (
+      <Card title="Apariencia y modo">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
             <button
-              key={t.id}
               type="button"
-              aria-pressed={settings.themeId === t.id}
-              onClick={() => update({ themeId: t.id, wallpaper: null, wallpaperId: null })}
-              className={`overflow-hidden rounded-xl border text-left transition hover:scale-[1.03] ${
-                settings.themeId === t.id ? 'border-accent ring-2 ring-accent' : 'border-line'
-              }`}
+              onClick={toggleTheme}
+              title={settings.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="flex items-center gap-2 rounded-xl bg-accent-soft px-4 py-2 text-sm font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
             >
-              <div
-                className="h-14"
-                style={{ background: `linear-gradient(135deg, ${t.swatch[0]}, ${t.swatch[1]})` }}
-              />
-              <p className="px-3 py-2 text-sm font-medium">
-                {t.emoji} {t.label}
-              </p>
+              {settings.theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
+              {settings.theme === 'dark' ? 'Modo oscuro' : 'Modo claro'}
             </button>
-          ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted">Velo del fondo:</span>
+            <div className="flex rounded-xl border border-line bg-surface p-0.5">
+              {VEILS.map((v) => {
+                const active = (settings.wallpaperVeil ?? 'balanced') === v.id
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => update({ wallpaperVeil: v.id })}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      active ? 'bg-accent text-bg' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Temas completos (color + fondo)">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {THEMES.map((t) => {
+            const img = getThemeImage(t.id)
+            const active = settings.themeId === t.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  update({ themeId: t.id, theme: t.mode, wallpaper: null, wallpaperId: null })
+                }
+                className={`group overflow-hidden rounded-xl border text-left transition hover:scale-[1.02] ${
+                  active ? 'border-accent ring-2 ring-accent' : 'border-line'
+                }`}
+              >
+                <div
+                  className="relative h-16 overflow-hidden"
+                  style={{ background: `linear-gradient(135deg, ${t.swatch[0]}, ${t.swatch[1]})` }}
+                >
+                  {img && (
+                    <img
+                      src={img}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover opacity-90 transition group-hover:scale-105"
+                    />
+                  )}
+                  <span
+                    className="absolute right-1.5 bottom-1.5 h-3 w-3 rounded-full border border-white/70 shadow-xs"
+                    style={{ backgroundColor: t.swatch[1] }}
+                  />
+                </div>
+                <p className="flex items-center justify-between px-3 py-2 text-sm font-medium">
+                  <span>
+                    {t.emoji} {t.label}
+                  </span>
+                  <span className="text-[10px] text-muted">
+                    {t.mode === 'light' ? 'Claro' : 'Oscuro'}
+                  </span>
+                </p>
+              </button>
+            )
+          })}
         </div>
         {settings.themeId && (
           <button
             type="button"
             onClick={() => update({ themeId: null })}
-            className="text-sm text-muted hover:text-ink"
+            className="text-xs font-medium text-accent-strong hover:underline"
           >
-            Quitar tema (usar paleta)
+            Quitar tema (usar paleta simple)
           </button>
         )}
         <p className="text-xs text-muted">
-          Cada tema trae su propio fondo. Abajo, en &quot;Fondo de pantalla&quot;, puedes cambiarlo
-          sin perder los colores del tema.
+          Cada tema combina color y fondo. Puedes cambiar entre modo claro/oscuro o elegir otro
+          fondo abajo sin perder el color del tema.
         </p>
       </Card>
 
-      <Card title="Tema">
-        <button
-          type="button"
-          onClick={toggleTheme}
-          title={settings.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-          className="flex items-center gap-2 rounded-xl bg-accent-soft px-4 py-2 text-sm text-accent-strong"
-        >
-          {settings.theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
-          {settings.theme === 'dark' ? 'Oscuro' : 'Claro'}
-        </button>
-      </Card>
-
-      <Card title="Paleta">
-        <div className="flex gap-3">
-          {PALETTES.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              title={p.label}
-              aria-label={`Paleta ${p.label}`}
-              aria-pressed={settings.palette === p.id}
-              onClick={() => update({ palette: p.id, themeId: null })}
-              style={{ background: p.swatch }}
-              className={`h-9 w-9 rounded-full transition hover:scale-110 ${
-                settings.palette === p.id
-                  ? 'ring-2 ring-accent-strong ring-offset-2 ring-offset-transparent'
-                  : ''
-              }`}
-            />
-          ))}
+      <Card title="Paletas de color (sin tema)">
+        <div className="flex flex-wrap gap-2.5">
+          {PALETTES.map((p) => {
+            const active = !settings.themeId && settings.palette === p.id
+            return (
+              <button
+                key={p.id}
+                type="button"
+                title={p.label}
+                aria-label={`Paleta ${p.label}`}
+                aria-pressed={active}
+                onClick={() => update({ palette: p.id, themeId: null })}
+                className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition hover:scale-[1.03] ${
+                  active
+                    ? 'border-accent bg-accent-soft text-accent-strong ring-2 ring-accent/40'
+                    : 'border-line bg-surface text-ink'
+                }`}
+              >
+                <span className="h-4 w-4 rounded-full" style={{ background: p.swatch }} />
+                <span>{p.label}</span>
+              </button>
+            )
+          })}
         </div>
       </Card>
 
@@ -324,7 +386,7 @@ export default function SettingsPage(): React.JSX.Element {
       </Card>
 
       <Card title="Fondo de pantalla">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-bg focus-within:ring-2 focus-within:ring-accent-strong focus-within:ring-offset-2 focus-within:ring-offset-transparent">
             <ImagePlus size={16} /> Elegir imagen
             {/* sr-only en vez de hidden: así el selector sigue siendo accesible con teclado */}
@@ -336,7 +398,8 @@ export default function SettingsPage(): React.JSX.Element {
               onClick={() => update({ wallpaper: null, wallpaperId: null })}
               className="flex items-center gap-1 text-sm text-muted hover:text-ink"
             >
-              <X size={14} /> Volver al fondo del tema
+              <X size={14} />{' '}
+              {settings.themeId ? 'Volver al fondo del tema' : 'Quitar fondo personalizado'}
             </button>
           )}
         </div>
@@ -364,7 +427,7 @@ export default function SettingsPage(): React.JSX.Element {
                     className="h-full w-full object-cover"
                   />
                 )}
-                <span className="absolute inset-x-0 bottom-0 bg-black/50 px-2 py-0.5 text-xs text-white">
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-0.5 text-xs text-white">
                   {t.emoji} {t.label}
                 </span>
               </button>
@@ -372,7 +435,8 @@ export default function SettingsPage(): React.JSX.Element {
           })}
         </div>
         <p className="text-xs text-muted">
-          Elige una foto, sube la tuya, o quita el tema y deja solo tu fondo con la paleta normal.
+          Elige una foto de la galería o sube la tuya. Si usas una paleta simple, puedes combinarla
+          con cualquier fondo.
         </p>
       </Card>
 

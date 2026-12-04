@@ -242,6 +242,15 @@ export default function AgendaPage(): React.JSX.Element {
   const [quickExamOpenFor, setQuickExamOpenFor] = useState<string | null>(null)
   const [dragOverIso, setDragOverIso] = useState<string | null>(null)
   const [quickTaskDrafts, setQuickTaskDrafts] = useState<Record<string, string>>({})
+  const todayListRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (viewMode !== 'list') return
+    const id = requestAnimationFrame(() => {
+      todayListRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(id)
+  }, [viewMode, year, month])
 
   const subjectById = useMemo(() => {
     const map = new Map<string, (typeof subjects)[number]>()
@@ -544,36 +553,38 @@ export default function AgendaPage(): React.JSX.Element {
               </button>
             </div>
 
-            {/* Navegador de semanas (igual que el de meses) */}
-            <div className="flex items-center rounded-xl border border-line bg-surface-strong p-0.5">
-              <button
-                type="button"
-                onClick={() => stepWeek(-1)}
-                title="Semana anterior"
-                aria-label="Semana anterior"
-                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
-              >
-                <ChevronLeft size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('week')}
-                title="Ver esta semana en detalle"
-                className="px-2 text-[11px] font-semibold whitespace-nowrap text-ink hover:text-accent-strong lg:px-2.5 lg:text-xs"
-              >
-                <span>Sem. {activeWeekIdx + 1}</span>
-                <span className="hidden xl:inline">: {weekRangeLabel}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => stepWeek(1)}
-                title="Semana siguiente"
-                aria-label="Semana siguiente"
-                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
-              >
-                <ChevronRight size={15} />
-              </button>
-            </div>
+            {/* Navegador de semanas (en vista semanal ya tiene su barra dedicada abajo) */}
+            {viewMode !== 'week' && (
+              <div className="flex items-center rounded-xl border border-line bg-surface-strong p-0.5">
+                <button
+                  type="button"
+                  onClick={() => stepWeek(-1)}
+                  title="Semana anterior"
+                  aria-label="Semana anterior"
+                  className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  title="Ver esta semana en detalle"
+                  className="px-2 text-[11px] font-semibold whitespace-nowrap text-ink hover:text-accent-strong lg:px-2.5 lg:text-xs"
+                >
+                  <span>Sem. {activeWeekIdx + 1}</span>
+                  <span className="hidden xl:inline">: {weekRangeLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepWeek(1)}
+                  title="Semana siguiente"
+                  aria-label="Semana siguiente"
+                  className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink lg:p-1.5"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
 
             <button
               type="button"
@@ -691,12 +702,15 @@ export default function AgendaPage(): React.JSX.Element {
             <span className="flex items-center gap-1.5">
               <Bell size={13} className="text-accent-strong" />
               <strong className="text-ink">{monthStats.pendingReminders}</strong>{' '}
-              entregas/recordatorios
+              {monthStats.pendingReminders === 1
+                ? 'entrega/recordatorio'
+                : 'entregas/recordatorios'}
             </span>
             <span>·</span>
             <span className="flex items-center gap-1.5">
               <CalendarDays size={13} className="text-accent-strong" />
-              <strong className="text-ink">{monthStats.plannedDays}</strong> días con notas
+              <strong className="text-ink">{monthStats.plannedDays}</strong>{' '}
+              {monthStats.plannedDays === 1 ? 'día con notas' : 'días con notas'}
             </span>
             {monthStats.studiedMinutes > 0 && (
               <>
@@ -813,7 +827,7 @@ export default function AgendaPage(): React.JSX.Element {
                         {WEEKDAY_SHORT[cell.weekdayIdx]}
                       </span>
                       {cell.isToday && (
-                        <span className="rounded-full bg-accent px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-bg uppercase shadow-2xs">
+                        <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-bg uppercase shadow-2xs">
                           Hoy
                         </span>
                       )}
@@ -987,7 +1001,7 @@ export default function AgendaPage(): React.JSX.Element {
                     </div>
                   )}
 
-                  {/* Espacio de texto libre / nota rápida directo del día (siempre representado) */}
+                  {/* Espacio de texto libre / nota rápida directo del día (placeholder solo en hoy/selección/hover para limpiar la vista) */}
                   <DayNoteTextarea
                     iso={cell.iso}
                     value={text}
@@ -996,7 +1010,11 @@ export default function AgendaPage(): React.JSX.Element {
                     placeholder={cell.inMonth ? 'Nota rápida o plan…' : ''}
                     ariaLabel={`Notas de agenda para el ${formatFullDate(cell.iso)}`}
                     rows={3}
-                    className="min-h-14 w-full flex-1 resize-none rounded-lg border border-transparent bg-bg/25 px-2 py-1.5 text-xs leading-relaxed text-ink placeholder:text-muted/45 outline-none transition hover:bg-bg/40 focus:border-accent/60 focus:bg-surface-strong"
+                    className={`min-h-14 w-full flex-1 resize-none rounded-lg border border-transparent bg-bg/25 px-2 py-1.5 text-xs leading-relaxed text-ink outline-none transition hover:bg-bg/40 focus:border-accent/60 focus:bg-surface-strong ${
+                      cell.isToday || selected
+                        ? 'placeholder:opacity-70'
+                        : 'placeholder:opacity-0 group-hover:placeholder:opacity-55 focus:placeholder:opacity-70'
+                    }`}
                   />
 
                   {/* Añadir tarea/objetivo rápido desde la vista mensual */}
@@ -1017,7 +1035,11 @@ export default function AgendaPage(): React.JSX.Element {
                       }
                       placeholder="+ Tarea rápida…"
                       aria-label={`Añadir tarea rápida el ${formatFullDate(cell.iso)}`}
-                      className="w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10px] text-ink placeholder:text-muted/40 outline-none hover:bg-bg/25 focus:border-line focus:bg-surface-strong"
+                      className={`w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[10px] text-ink outline-none hover:bg-bg/25 focus:border-line focus:bg-surface-strong ${
+                        cell.isToday || selected
+                          ? 'placeholder:opacity-65'
+                          : 'placeholder:opacity-0 group-hover:placeholder:opacity-55 focus:placeholder:opacity-65'
+                      }`}
                     />
                   </form>
 
@@ -1393,6 +1415,7 @@ export default function AgendaPage(): React.JSX.Element {
                 return (
                   <div
                     key={cell.iso}
+                    ref={cell.isToday ? todayListRef : undefined}
                     onClick={() => setSelectedIso(cell.iso)}
                     onDragOver={(e) => {
                       e.preventDefault()
@@ -1734,7 +1757,7 @@ function QuickExamModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
     >
       <motion.form
         ref={dialogRef}

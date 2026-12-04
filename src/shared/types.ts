@@ -106,6 +106,8 @@ export interface Settings {
   /** Fondo de la galería (id de tema) independiente del tema activo. null = el del tema */
   wallpaperId?: string | null
   layout: 'default' | 'compact' | 'focus'
+  /** Intensidad del velo sobre el fondo: nítido, equilibrado (por defecto) o lectura intensa */
+  wallpaperVeil?: 'clear' | 'balanced' | 'strong'
   pomodoro: {
     studyMinutes: number
     shortBreakMinutes: number

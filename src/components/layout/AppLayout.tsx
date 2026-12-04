@@ -14,6 +14,7 @@ import ShortcutsModal from './ShortcutsModal'
 import HomePage from '../../pages/HomePage'
 import RewardOverlay from '../pomodoro/RewardOverlay'
 import ErrorBoundary from '../ui/ErrorBoundary'
+import CommandPalette, { type SubjectOpenOpts } from './CommandPalette'
 
 // El resto de páginas se cargan bajo demanda al visitarlas
 const AgendaPage = lazy(() => import('../../pages/AgendaPage'))
@@ -29,7 +30,7 @@ interface NotesNavTarget {
   subjectId: string | null
 }
 
-interface SubjectsNavTarget {
+interface SubjectsNavTarget extends SubjectOpenOpts {
   seq: number
   subjectId: string | null
 }
@@ -40,7 +41,7 @@ function renderPage(
   notesNav: NotesNavTarget,
   subjectsNav: SubjectsNavTarget,
   openNotes: (opts?: { noteId?: string; subjectId?: string }) => void,
-  openSubject: (subjectId: string) => void
+  openSubject: (subjectId: string, opts?: SubjectOpenOpts) => void
 ): React.JSX.Element {
   switch (page) {
     case 'home':
@@ -56,6 +57,9 @@ function renderPage(
         <SubjectsPage
           key={subjectsNav.seq}
           initialSubjectId={subjectsNav.subjectId}
+          initialTab={subjectsNav.tab}
+          initialDocId={subjectsNav.docId}
+          initialNoteId={subjectsNav.noteId}
           onOpenNotes={openNotes}
         />
       )
@@ -84,6 +88,8 @@ export default function AppLayout(): React.JSX.Element {
     subjectId: null
   })
   const [helpOpen, setHelpOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [remindersOpen, setRemindersOpen] = useState(false)
   const { settings, update, toggleTheme } = useSettings()
   const { undoItem, dismissUndo } = useData()
   const pomo = usePomodoro()
@@ -126,8 +132,8 @@ export default function AppLayout(): React.JSX.Element {
     setPage('notes')
   }
 
-  const openSubject = (subjectId: string): void => {
-    setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId }))
+  const openSubject = (subjectId: string, opts?: SubjectOpenOpts): void => {
+    setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId, ...opts }))
     setPage('subjects')
   }
 
@@ -148,9 +154,15 @@ export default function AppLayout(): React.JSX.Element {
     toggleFocus: () => setFocus(!focus),
     toggleTheme,
     toggleHelp: () => setHelpOpen((o) => !o),
+    openSearch: () => setSearchOpen(true),
+    toggleReminders: () => !focus && setRemindersOpen((o) => !o),
     escape: () => {
       if (helpOpen) {
         setHelpOpen(false)
+        return true
+      }
+      if (remindersOpen) {
+        setRemindersOpen(false)
         return true
       }
       if (pomo.rewardVisible) {
@@ -167,9 +179,21 @@ export default function AppLayout(): React.JSX.Element {
 
   return (
     <div className="relative flex h-full">
-      {/* Velo para que el fondo no reste legibilidad */}
-      <div className="pointer-events-none absolute inset-0 bg-bg/40" />
-      {!focus && <Sidebar page={page} onNavigate={navigate} onHelp={() => setHelpOpen(true)} />}
+      {/* Velo regulable para que el fondo no reste legibilidad */}
+      <div
+        className="pointer-events-none absolute inset-0 bg-bg"
+        style={{ opacity: 'var(--veil-opacity)' }}
+      />
+      {!focus && (
+        <Sidebar
+          page={page}
+          onNavigate={navigate}
+          onHelp={() => setHelpOpen(true)}
+          onSearch={() => setSearchOpen(true)}
+          remindersOpen={remindersOpen}
+          onToggleReminders={() => setRemindersOpen((o) => !o)}
+        />
+      )}
       <main
         ref={mainRef}
         id="contenido"
@@ -215,13 +239,13 @@ export default function AppLayout(): React.JSX.Element {
           <button
             onClick={() => setFocus(false)}
             title="Salir del modo concentración (Esc o Ctrl+Shift+F)"
-            className="fixed top-4 left-4 z-40 rounded-full bg-accent-soft px-3 py-1.5 text-xs text-accent-strong opacity-70 shadow-xs transition-opacity hover:opacity-100 focus-visible:opacity-100"
+            className="glass fixed top-4 right-4 z-40 px-3 py-1.5 text-xs font-medium text-accent-strong opacity-80 shadow-xs transition-opacity hover:opacity-100 focus-visible:opacity-100"
           >
             Salir de concentración (Esc)
           </button>
         )}
       </main>
-      {!focus && <RemindersWidget />}
+      {!focus && <RemindersWidget open={remindersOpen} onClose={() => setRemindersOpen(false)} />}
       <AnimatePresence>
         {undoItem && (
           <motion.div
@@ -253,6 +277,15 @@ export default function AppLayout(): React.JSX.Element {
         )}
       </AnimatePresence>
       <RewardOverlay />
+      <CommandPalette
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onNavigate={navigate}
+        onOpenSubject={openSubject}
+        onOpenNotes={openNotes}
+        onToggleReminders={() => setRemindersOpen((o) => !o)}
+        onToggleFocus={() => setFocus(true)}
+      />
       <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   )

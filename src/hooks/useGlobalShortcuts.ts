@@ -9,6 +9,8 @@ export interface ShortcutActions {
   toggleFocus: () => void
   toggleTheme: () => void
   toggleHelp: () => void
+  openSearch: () => void
+  toggleReminders: () => void
   /** Devuelve true si Esc ha cerrado algo */
   escape: () => boolean
 }
@@ -63,6 +65,16 @@ export function useGlobalShortcuts(actions: ShortcutActions): void {
       if (mod && e.shiftKey && key === 't') {
         e.preventDefault()
         return a.toggleTheme()
+      }
+      if (mod && !e.shiftKey && !e.altKey && key === 'k') {
+        e.preventDefault()
+        if (isDialogOpen()) return
+        return a.openSearch()
+      }
+      if (mod && e.shiftKey && key === 'r') {
+        e.preventDefault()
+        if (isDialogOpen()) return
+        return a.toggleReminders()
       }
       if (mod && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {
         e.preventDefault()

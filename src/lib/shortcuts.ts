@@ -33,6 +33,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: 'General',
     items: [
+      { keys: ['Ctrl', 'K'], label: 'Buscar y acciones rápidas' },
+      { keys: ['Ctrl', 'Shift', 'R'], label: 'Abrir / cerrar recordatorios' },
       { keys: ['Ctrl', 'Shift', 'F'], label: 'Modo concentración (activar / salir)' },
       { keys: ['Ctrl', 'Shift', 'T'], label: 'Cambiar tema claro / oscuro' },
       { keys: ['?'], label: 'Mostrar esta ayuda (también F1)' },

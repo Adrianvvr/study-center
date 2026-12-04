@@ -67,6 +67,16 @@ export function shortDate(iso: string): string {
   })
 }
 
+/** Formato largo español con día de semana capitalizado sin tocar preposiciones: 'Viernes, 4 de diciembre'. */
+export function formatLongDate(iso: string): string {
+  const s = new Date(iso + 'T00:00:00').toLocaleDateString('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long'
+  })
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''
+}
+
 export function formatMinutes(min: number): string {
   const h = Math.floor(min / 60)
   const m = Math.round(min % 60)

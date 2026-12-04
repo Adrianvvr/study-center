@@ -31,13 +31,13 @@ export const QUOTES: Quote[] = [
   },
   {
     category: 'esfuerzo',
-    text: 'Lo difícil no es estudiar mucho: es volver a sentarte cuando estás cansada.',
+    text: 'Lo difícil no es estudiar mucho: es volver a sentarte cuando ya estás agotado.',
     why: 'El cansancio es normal y no significa que vayas mal. Sentarte de nuevo es lo que te separa de tu meta.'
   },
   {
     category: 'esfuerzo',
-    text: 'Cada tema que entiendes es un paciente al que algún día podrás ayudar mejor.',
-    why: 'Estudiar medicina no es solo aprobar: es construir la capacidad de cuidar a personas reales. Eso le da sentido a cada página.'
+    text: 'Cada tema que entiendes hoy es una herramienta más que te acompañará siempre.',
+    why: 'Estudiar no es solo aprobar: es construir criterio y capacidad real para tu futuro. Eso le da sentido a cada página.'
   },
   // Disciplina
   {
@@ -115,8 +115,8 @@ export const QUOTES: Quote[] = [
   },
   {
     category: 'ventaja',
-    text: 'No necesitas ser la mejor: necesitas ser la que no se rinde.',
-    why: 'El talento ayuda, pero el que persevera suele llegar más lejos que el que solo confía en el talento.'
+    text: 'No necesitas ser el mejor: necesitas ser quien no se rinde.',
+    why: 'El talento ayuda, pero quien persevera suele llegar más lejos que quien solo confía en el talento.'
   },
   {
     category: 'ventaja',
@@ -126,17 +126,17 @@ export const QUOTES: Quote[] = [
   // Vocación
   {
     category: 'vocacion',
-    text: 'Recuerda por qué empezaste: alguien, algún día, confiará su salud en tus manos.',
+    text: 'Recuerda por qué empezaste: el esfuerzo de hoy construye las oportunidades de mañana.',
     why: 'Conectar con tu porqué es el mejor combustible cuando el temario parece infinito.'
   },
   {
     category: 'vocacion',
-    text: 'Ser médica no es un destino lejano: se construye en cada página que entiendes hoy.',
+    text: 'Tu vocación no es un destino lejano: se construye en cada página que entiendes hoy.',
     why: 'Dividir la meta enorme en tareas del día la hace alcanzable y te da una sensación real de progreso.'
   },
   {
     category: 'vocacion',
-    text: 'Está bien estar cansada. No está bien olvidar lo lejos que has llegado.',
+    text: 'Está bien sentir cansancio. No está bien olvidar lo lejos que has llegado.',
     why: 'Mirar atrás ayuda a ver el progreso que el día a día esconde. Ya has superado cosas que antes te parecían imposibles.'
   },
   {

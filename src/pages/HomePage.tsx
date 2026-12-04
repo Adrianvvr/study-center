@@ -3,18 +3,30 @@ import {
   BookOpen,
   CalendarClock,
   Check,
+  FileText,
   Flame,
   ListChecks,
   NotebookPen,
+  Play,
   Plus,
+  Timer,
   X
 } from 'lucide-react'
 import { useData } from '../context/DataContext'
-import { addDays, daysLabel, daysLeft, formatFullDate, formatMinutes } from '../lib/dates'
+import { usePomodoro } from '../context/PomodoroContext'
+import {
+  addDays,
+  daysLabel,
+  daysLeft,
+  formatFullDate,
+  formatLongDate,
+  formatMinutes
+} from '../lib/dates'
 import { isExamReminder } from '../lib/exams'
 import { getNoteDisplay } from '../lib/notes'
 import StudyStats from '../components/subjects/StudyStats'
 import type { PageId } from '../lib/nav'
+import type { SubjectOpenOpts } from '../components/layout/CommandPalette'
 import { useSettings } from '../context/SettingsContext'
 import { useTodayIso } from '../hooks/useTodayIso'
 
@@ -44,12 +56,13 @@ export default function HomePage({
   onOpenNotes
 }: {
   onNavigate: (p: PageId) => void
-  onOpenSubject?: (subjectId: string) => void
+  onOpenSubject?: (subjectId: string, opts?: SubjectOpenOpts) => void
   onOpenNotes?: (opts?: { noteId?: string; subjectId?: string }) => void
 }): React.JSX.Element {
   const { subjects, notes, reminders, sessions, agenda, updateReminder, updateAgendaDay } =
     useData()
   const { settings } = useSettings()
+  const pomo = usePomodoro()
   const [todayTaskDraft, setTodayTaskDraft] = useState('')
 
   const name = settings.userName?.trim()
@@ -65,6 +78,20 @@ export default function HomePage({
     }
     return subjects[0]
   }, [subjects, subjectMap])
+
+  const lastPdf = useMemo(() => {
+    try {
+      const raw = localStorage.getItem('study-center:last-pdf')
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as { subjectId?: string; docId?: string; name?: string }
+      if (parsed.subjectId && parsed.docId && parsed.name && subjectMap.has(parsed.subjectId)) {
+        return { subjectId: parsed.subjectId, docId: parsed.docId, name: parsed.name }
+      }
+    } catch {
+      /* ignore */
+    }
+    return null
+  }, [subjectMap])
 
   const recentNote = useMemo(() => {
     if (!notes.length) return undefined
@@ -124,26 +151,38 @@ export default function HomePage({
   return (
     <div className="space-y-5 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="on-wallpaper px-3 py-2">
           <h1 className="text-3xl font-semibold">
             {greeting()}
             {name ? `, ${name}` : ''}
           </h1>
-          <p className="mt-1 text-muted">Hoy es un buen día para avanzar un poquito más.</p>
+          <p className="mt-0.5 text-sm text-muted">
+            Hoy es un buen día para avanzar un poquito más.
+          </p>
         </div>
-        {streak > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {streak > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigate('pomodoro')}
+              title="Días consecutivos completando al menos un Pomodoro"
+              className="glass flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-accent-strong transition hover:-translate-y-0.5"
+            >
+              <Flame size={16} className="text-amber-400" />
+              <span>
+                {streak} {streak === 1 ? 'día en racha' : 'días en racha'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => onNavigate('pomodoro')}
-            title="Días consecutivos completando al menos un Pomodoro"
-            className="glass flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-accent-strong transition hover:-translate-y-0.5"
+            onClick={() => (pomo.running ? onNavigate('pomodoro') : pomo.start())}
+            className="glass flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-accent-strong transition hover:-translate-y-0.5 hover:border-accent"
           >
-            <Flame size={16} className="text-amber-400" />
-            <span>
-              {streak} {streak === 1 ? 'día en racha' : 'días en racha'}
-            </span>
+            {pomo.running ? <Timer size={15} /> : <Play size={14} />}
+            <span>{pomo.running ? 'Pomodoro en marcha' : 'Empezar Pomodoro'}</span>
           </button>
-        )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -157,8 +196,8 @@ export default function HomePage({
         <Stat label="Progreso medio" value={`${avg}%`} onClick={() => onNavigate('subjects')} />
       </div>
 
-      {(lastSubject || recentNote) && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+      {(lastSubject || lastPdf || recentNote) && (
+        <div className="on-wallpaper flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
           <span className="font-medium text-muted">Continuar donde lo dejaste:</span>
           {lastSubject && onOpenSubject && (
             <button
@@ -173,6 +212,18 @@ export default function HomePage({
               <BookOpen size={13} className="text-accent-strong" />
               <span>{lastSubject.name}</span>
               <span className="text-muted">({lastSubject.progress}%)</span>
+            </button>
+          )}
+          {lastPdf && onOpenSubject && (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenSubject(lastPdf.subjectId, { tab: 'docs', docId: lastPdf.docId })
+              }
+              className="glass flex items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+            >
+              <FileText size={13} className="text-accent-strong" />
+              <span className="max-w-48 truncate">{lastPdf.name}</span>
             </button>
           )}
           {recentNote && onOpenNotes && (
@@ -260,13 +311,7 @@ export default function HomePage({
             <ListChecks size={18} className="text-accent-strong" />
             <h2 className="text-sm font-semibold text-ink">
               Tu plan de hoy ·{' '}
-              <span className="font-normal text-muted capitalize">
-                {new Date(todayIso + 'T00:00:00').toLocaleDateString('es-ES', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long'
-                })}
-              </span>
+              <span className="font-normal text-muted">{formatLongDate(todayIso)}</span>
             </h2>
           </div>
           <button

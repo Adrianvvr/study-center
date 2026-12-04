@@ -3,41 +3,57 @@ import {
   BookOpen,
   FileText,
   FolderSearch,
+  ListChecks,
   MoreVertical,
   PanelLeftOpen,
   Pencil,
   Search,
+  StickyNote,
   Trash2,
   TriangleAlert,
   Upload,
   X
 } from 'lucide-react'
 import type { PdfDocMeta } from '../../../shared/types'
+import type { FullSubject } from '../../../lib/subjects'
 import { addDocByPath, deleteDoc, listAllDocs, listDocs, updateDoc } from '../../../lib/pdfStore'
 import ErrorBoundary from '../../ui/ErrorBoundary'
+import { RailPomodoro, StudyCompanion, type CompanionTab } from './StudyCompanion'
 
 // pdf.js es pesado: solo se descarga al abrir un documento
 const PdfViewer = lazy(() => import('./PdfViewer'))
 
 const lastKey = (subjectId: string): string => `study-center:pdf-active:${subjectId}`
+const COMPANION_KEY = 'study-center:pdf-companion'
 
 const fmtSize = (b: number): string =>
   b >= 1_048_576 ? `${(b / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`
 
 /**
  * Espacio de estudio de una asignatura: barra lateral de documentos (plegable) a la
- * izquierda y visor a pantalla amplia a la derecha. Modo pantalla completa opcional.
+ * izquierda, visor a pantalla amplia y panel opcional de Apuntes / Temario a la derecha.
+ * Modo pantalla completa opcional.
  */
 export default function StudySpace({
-  subjectId,
+  subject,
   initialDocId = null,
   onDocsChange
 }: {
-  subjectId: string
+  subject: FullSubject
   initialDocId?: string | null
   onDocsChange?: (docs: PdfDocMeta[]) => void
 }): React.JSX.Element {
+  const subjectId = subject.id
   const [docs, setDocs] = useState<PdfDocMeta[]>([])
+  const [companion, setCompanion] = useState<CompanionTab | null>(() => {
+    try {
+      const v = localStorage.getItem(COMPANION_KEY)
+      return v === 'notes' || v === 'topics' ? v : null
+    } catch {
+      return null
+    }
+  })
+  const [lastCompanion, setLastCompanion] = useState<CompanionTab>(companion ?? 'notes')
   const [activeId, setActiveId] = useState<string | null>(initialDocId)
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1150)
   const [expanded, setExpanded] = useState(false)
@@ -50,6 +66,20 @@ export default function StudySpace({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [docQuery, setDocQuery] = useState('')
+
+  const toggleCompanion = useCallback((tab: CompanionTab): void => {
+    setLastCompanion(tab)
+    setCompanion((prev) => {
+      const next = prev === tab ? null : tab
+      try {
+        if (next) localStorage.setItem(COMPANION_KEY, next)
+        else localStorage.removeItem(COMPANION_KEY)
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
+  }, [])
 
   const select = useCallback(
     (id: string | null): void => {
@@ -260,6 +290,19 @@ export default function StudySpace({
   }, [docs, docQuery])
 
   const active = useMemo(() => docs.find((d) => d.id === activeId), [docs, activeId])
+
+  useEffect(() => {
+    if (!active) return
+    try {
+      localStorage.setItem(
+        'study-center:last-pdf',
+        JSON.stringify({ subjectId, docId: active.id, name: active.name })
+      )
+    } catch {
+      /* ignore */
+    }
+  }, [active, subjectId])
+
   const handleActivePages = useCallback(
     (n: number) => {
       if (activeId) savePages(activeId, n)
@@ -565,6 +608,66 @@ export default function StudySpace({
             </div>
           )}
         </main>
+
+        {/* ── Panel lateral opcional: Apuntes / Temario sin salir del PDF ── */}
+        {companion && (
+          <StudyCompanion
+            subject={subject}
+            tab={companion}
+            onTab={(t) => {
+              setLastCompanion(t)
+              setCompanion(t)
+              try {
+                localStorage.setItem(COMPANION_KEY, t)
+              } catch {
+                /* ignore */
+              }
+            }}
+            onClose={() => toggleCompanion(companion)}
+          />
+        )}
+
+        {/* Raíl derecho compacto: abrir Apuntes/Temario + reloj en pantalla completa */}
+        <div className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-l border-line/60 bg-surface-strong/40 p-1.5">
+          <button
+            type="button"
+            onClick={() => toggleCompanion('notes')}
+            aria-pressed={companion === 'notes'}
+            title="Apuntes de esta asignatura junto al PDF"
+            aria-label="Apuntes junto al PDF"
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              companion === 'notes'
+                ? 'bg-accent text-bg shadow-xs'
+                : 'text-muted hover:bg-accent-soft hover:text-ink'
+            }`}
+          >
+            <StickyNote size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleCompanion('topics')}
+            aria-pressed={companion === 'topics'}
+            title="Temario y vueltas junto al PDF"
+            aria-label="Temario junto al PDF"
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              companion === 'topics'
+                ? 'bg-accent text-bg shadow-xs'
+                : 'text-muted hover:bg-accent-soft hover:text-ink'
+            }`}
+          >
+            <ListChecks size={16} />
+          </button>
+          {expanded && (
+            <div className="mt-auto w-full">
+              <RailPomodoro />
+            </div>
+          )}
+          {!expanded && companion === null && (
+            <span className="mt-auto text-[9px] font-medium text-muted [writing-mode:vertical-rl]">
+              {lastCompanion === 'notes' ? 'Apuntes' : 'Temario'}
+            </span>
+          )}
+        </div>
 
         {/* Indicador de arrastrar y soltar */}
         {dragging && (

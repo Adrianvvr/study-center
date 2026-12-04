@@ -3,6 +3,7 @@ import {
   addDays,
   daysLabel,
   daysLeft,
+  formatLongDate,
   formatMinutes,
   lastDays,
   localDateStr,
@@ -51,5 +52,10 @@ describe('src/lib/dates', () => {
     expect(formatMinutes(45)).toBe('45 min')
     expect(formatMinutes(120)).toBe('2 h')
     expect(formatMinutes(95)).toBe('1 h 35 min')
+  })
+
+  it('formatea fechas largas en español sin capitalizar preposiciones', () => {
+    expect(formatLongDate('2026-12-04')).toMatch(/^Viernes, 4 de diciembre$/i)
+    expect(formatLongDate('2026-12-04').includes(' De ')).toBe(false)
   })
 })

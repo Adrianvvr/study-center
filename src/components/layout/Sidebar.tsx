@@ -1,15 +1,19 @@
 import { motion } from 'framer-motion'
-import { Keyboard, Pause, Play } from 'lucide-react'
+import { Keyboard, Pause, Play, Search } from 'lucide-react'
 import logoUrl from '../../assets/logo.png'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
 import { useSettings } from '../../context/SettingsContext'
 import { usePomodoro, useRemaining } from '../../context/PomodoroContext'
 import { useData } from '../../context/DataContext'
+import { RemindersTrigger } from '../reminders/RemindersWidget'
 
 interface Props {
   page: PageId
   onNavigate: (p: PageId) => void
   onHelp: () => void
+  onSearch: () => void
+  remindersOpen: boolean
+  onToggleReminders: () => void
 }
 
 /**
@@ -41,11 +45,11 @@ function SidebarPomodoro({
           : activeOrPaused
             ? 'border-line bg-surface-strong/75'
             : 'border-line/60 bg-surface/50 hover:border-line'
-      } ${compact ? 'p-1' : 'p-1 lg:p-1.5'}`}
+      } ${compact ? 'p-1' : 'p-1 md:p-1.5'}`}
     >
       <div
         className={`flex items-center gap-1 ${
-          compact ? 'flex-col' : 'flex-col lg:flex-row lg:justify-between lg:gap-1.5'
+          compact ? 'flex-col' : 'flex-col md:flex-row md:justify-between md:gap-1.5'
         }`}
       >
         <button
@@ -54,7 +58,7 @@ function SidebarPomodoro({
           aria-label={running ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}
           title={running ? 'Pausar (Espacio)' : `Iniciar ${phaseLabel.toLowerCase()} (Espacio)`}
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition ${
-            compact ? '' : 'lg:order-2'
+            compact ? '' : 'md:order-2'
           } ${
             running
               ? 'bg-accent text-bg shadow-xs'
@@ -72,29 +76,29 @@ function SidebarPomodoro({
           className={`flex min-w-0 items-center gap-1 rounded-lg py-0.5 text-left transition hover:bg-accent-soft/60 ${
             compact
               ? 'w-full justify-center px-0.5'
-              : 'w-full justify-center px-0.5 lg:order-1 lg:w-auto lg:flex-1 lg:justify-start lg:gap-2 lg:px-1.5 lg:py-1'
+              : 'w-full justify-center px-0.5 md:order-1 md:w-auto md:flex-1 md:justify-start md:gap-2 md:px-1.5 md:py-1'
           }`}
         >
           <span
             className={`shrink-0 rounded-full ${
-              compact ? 'h-1.5 w-1.5' : 'h-1.5 w-1.5 lg:h-2 lg:w-2'
+              compact ? 'h-1.5 w-1.5' : 'h-1.5 w-1.5 md:h-2 md:w-2'
             } ${running ? 'animate-pulse' : ''}`}
             style={{
               backgroundColor: subject?.color ?? (running ? 'var(--accent-strong)' : 'var(--muted)')
             }}
           />
-          <div className={compact ? 'min-w-0' : 'min-w-0 lg:flex-1'}>
+          <div className={compact ? 'min-w-0' : 'min-w-0 md:flex-1'}>
             <p
               className={`font-mono tabular-nums ${
                 compact
                   ? 'text-[10px] font-semibold text-accent-strong'
-                  : 'text-[10px] font-semibold text-accent-strong lg:text-xs lg:font-bold lg:text-ink'
+                  : 'text-[10px] font-semibold text-accent-strong md:text-xs md:font-bold md:text-ink'
               }`}
             >
               {mm}:{ss}
             </p>
             {!compact && (
-              <p className="hidden truncate text-[10px] text-muted lg:block">
+              <p className="hidden truncate text-[10px] text-muted md:block">
                 {subject ? subject.name : phaseLabel}
               </p>
             )}
@@ -105,18 +109,28 @@ function SidebarPomodoro({
   )
 }
 
-export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.Element {
+export default function Sidebar({
+  page,
+  onNavigate,
+  onHelp,
+  onSearch,
+  remindersOpen,
+  onToggleReminders
+}: Props): React.JSX.Element {
   const compact = useSettings().settings.layout === 'compact'
+  const row = `flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:text-ink ${
+    compact ? 'justify-center' : 'justify-center md:justify-start'
+  }`
 
   return (
     <aside
       className={`glass m-2 mr-0 flex shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:p-2.5 xl:p-3 ${
-        compact ? 'w-[72px] items-center' : 'w-[72px] items-center lg:w-48 lg:items-stretch xl:w-56'
+        compact ? 'w-[72px] items-center' : 'w-[72px] items-center md:w-48 md:items-stretch xl:w-56'
       }`}
     >
       <div
-        className={`mb-2 flex items-center gap-2.5 pt-2 text-accent-strong lg:mb-4 ${
-          compact ? 'justify-center px-0' : 'justify-center px-0 lg:justify-start lg:px-2'
+        className={`mb-1 flex items-center gap-2.5 pt-2 text-accent-strong md:mb-2 ${
+          compact ? 'justify-center px-0' : 'justify-center px-0 md:justify-start md:px-2'
         }`}
       >
         <img
@@ -125,9 +139,30 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
           className="h-7 w-7 shrink-0 rounded-lg object-cover shadow-2xs"
         />
         {!compact && (
-          <span className="hidden text-lg font-semibold text-ink lg:inline">Study Center</span>
+          <span className="hidden text-lg font-semibold text-ink md:inline">Study Center</span>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={onSearch}
+        title="Buscar y acciones rápidas (Ctrl+K)"
+        aria-label="Buscar y acciones rápidas"
+        aria-keyshortcuts="Control+K"
+        className={`mb-1 flex w-full items-center gap-2.5 rounded-xl border border-line/70 bg-surface-strong/60 px-3 py-2 text-sm text-muted transition hover:border-accent hover:text-ink ${
+          compact ? 'justify-center' : 'justify-center md:justify-start'
+        }`}
+      >
+        <Search size={18} />
+        {!compact && (
+          <>
+            <span className="hidden flex-1 text-left md:inline">Buscar…</span>
+            <kbd className="hidden rounded bg-line/50 px-1.5 py-0.5 text-[10px] font-semibold md:inline">
+              Ctrl K
+            </kbd>
+          </>
+        )}
+      </button>
 
       <nav
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
@@ -144,7 +179,7 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
               aria-keyshortcuts={`Control+${i + 1}`}
               aria-current={active ? 'page' : undefined}
               className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                compact ? 'justify-center' : 'justify-center lg:justify-start'
+                compact ? 'justify-center' : 'justify-center md:justify-start'
               } ${active ? 'text-accent-strong' : 'text-muted hover:text-ink'}`}
             >
               {active && (
@@ -155,13 +190,14 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
                 />
               )}
               <Icon size={20} className="relative" />
-              {!compact && <span className="relative hidden lg:inline">{label}</span>}
+              {!compact && <span className="relative hidden md:inline">{label}</span>}
             </button>
           )
         })}
       </nav>
 
       <div className="mt-auto w-full space-y-1.5">
+        <RemindersTrigger compact={compact} open={remindersOpen} onToggle={onToggleReminders} />
         <SidebarPomodoro compact={compact} onOpenPomodoro={() => onNavigate('pomodoro')} />
 
         <button
@@ -169,12 +205,10 @@ export default function Sidebar({ page, onNavigate, onHelp }: Props): React.JSX.
           title="Atajos de teclado (? o F1)"
           aria-label="Atajos de teclado"
           aria-keyshortcuts="F1"
-          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:text-ink ${
-            compact ? 'justify-center' : 'justify-center lg:justify-start'
-          }`}
+          className={row}
         >
           <Keyboard size={20} />
-          {!compact && <span className="hidden lg:inline">Atajos</span>}
+          {!compact && <span className="hidden md:inline">Atajos</span>}
         </button>
       </div>
     </aside>

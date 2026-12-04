@@ -6,15 +6,25 @@
 :root {
   --hue: 262;
   --wallpaper: none;
-  --bg: hsl(var(--hue) 40% 95%);
-  --surface: hsl(var(--hue) 40% 100% / 0.72);
+  /* Opacidad del velo sobre el fondo (la regula data-veil) */
+  --veil-opacity: 0.4;
+  --bg: hsl(var(--hue) 40% 96%);
+  --surface: hsl(var(--hue) 40% 100% / 0.78);
   --surface-strong: hsl(var(--hue) 40% 100%);
-  --border: hsl(var(--hue) 30% 85%);
-  --text: hsl(var(--hue) 25% 18%);
-  --muted: hsl(var(--hue) 12% 45%);
-  --accent: hsl(var(--hue) 70% 68%);
-  --accent-strong: hsl(var(--hue) 60% 55%);
-  --accent-soft: hsl(var(--hue) 80% 92%);
+  --border: hsl(var(--hue) 28% 82%);
+  --text: hsl(var(--hue) 28% 14%);
+  --muted: hsl(var(--hue) 14% 38%);
+  /* Acento más profundo en modo claro: el texto claro de los botones mantiene contraste AA */
+  --accent: hsl(var(--hue) 55% 42%);
+  --accent-strong: hsl(var(--hue) 65% 34%);
+  --accent-soft: hsl(var(--hue) 75% 91%);
+}
+
+:root[data-veil='clear'] {
+  --veil-opacity: 0.2;
+}
+:root[data-veil='strong'] {
+  --veil-opacity: 0.68;
 }
 
 :root[data-theme='dark'] {
@@ -93,6 +103,26 @@ body {
   border: 1px solid var(--border);
   backdrop-filter: blur(18px) saturate(140%);
   border-radius: 1.25rem;
+}
+
+/* Texto suelto sobre la foto de fondo: pastilla translúcida para que siempre se lea */
+.on-wallpaper {
+  background: var(--surface);
+  backdrop-filter: blur(10px) saturate(130%);
+  border-radius: 0.75rem;
+  padding: 0.25rem 0.625rem;
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* Placeholders y estados deshabilitados legibles */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+button:disabled {
+  cursor: not-allowed;
 }
 
 /* Foco visible al navegar con teclado (fuera de capas: gana a `outline-none`) */
