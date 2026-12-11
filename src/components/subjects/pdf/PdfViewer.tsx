@@ -11,7 +11,6 @@ import {
   Highlighter,
   Maximize,
   MousePointer2,
-  Minimize,
   PanelLeftClose,
   PanelLeftOpen,
   Pen,
@@ -20,6 +19,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  X,
   ZoomIn,
   ZoomOut,
   MoveHorizontal,
@@ -42,6 +42,7 @@ import {
 } from '../../../lib/pdfStore'
 import AnnotationLayer, { type AnnotationTool } from './AnnotationLayer'
 import { PDF_COLORS, extractHighlightFromSelection } from './highlightGeometry'
+import { useConfirm } from '../../ui/ConfirmProvider'
 
 const SIZES = [2, 4, 6]
 const MIN_SCALE = 0.01
@@ -426,6 +427,9 @@ const PdfPageItem = memo(function PdfPageItem({
 
 interface Props {
   doc: PdfDocMeta
+  /** Lista de documentos de la asignatura para cambiar rápido sin salir del modo grande */
+  docs?: PdfDocMeta[]
+  onSelectDoc?: (id: string) => void
   /** Se llama con el nº de páginas cuando aún no estaba guardado */
   onPages: (pages: number) => void
   sidebarOpen: boolean
@@ -441,6 +445,8 @@ const zoomStorageKey = (docId: string): string => `study-center:pdf-zoom:${docId
 /** Visor PDF.js continuo: scroll libre entre páginas con separación visual, zoom y anotaciones. */
 export default function PdfViewer({
   doc,
+  docs,
+  onSelectDoc,
   onPages,
   sidebarOpen,
   onToggleSidebar,
@@ -448,6 +454,7 @@ export default function PdfViewer({
   onToggleExpanded,
   onRelocate
 }: Props): React.JSX.Element {
+  const askConfirm = useConfirm()
   const scrollRef = useRef<HTMLDivElement>(null)
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const isProgrammaticScroll = useRef(false)
@@ -873,21 +880,26 @@ export default function PdfViewer({
     }, 30)
   }
 
-  const clearPage = (): void => {
-    if (
-      items.length &&
-      confirm(`¿Borrar las ${items.length} anotaciones de la página ${pageNum}?`)
-    ) {
-      update(() => [])
-    }
+  const clearPage = async (): Promise<void> => {
+    if (!items.length) return
+    const ok = await askConfirm({
+      title: `¿Borrar anotaciones de la página ${pageNum}?`,
+      description: `Se borrarán las ${items.length} anotaciones de esta página (puedes deshacerlo con Ctrl+Z).`,
+      confirmLabel: 'Borrar anotaciones'
+    })
+    if (ok) update(() => [])
   }
 
-  const deleteBlankPage = (): void => {
+  const deleteBlankPage = async (): Promise<void> => {
     if (currentSpec?.kind !== 'blank') return
-    const msg = items.length
-      ? `¿Eliminar esta página en blanco y sus ${items.length} anotaciones?`
-      : '¿Eliminar esta página en blanco?'
-    if (!confirm(msg)) return
+    const ok = await askConfirm({
+      title: '¿Eliminar esta página en blanco?',
+      description: items.length
+        ? `También se eliminarán sus ${items.length} anotaciones.`
+        : undefined,
+      confirmLabel: 'Eliminar página'
+    })
+    if (!ok) return
     const nextPageNum = Math.max(1, Math.min(pageNum, docState.pages.length - 1))
     applyDocState((s) => {
       const nextPages = s.pages.filter((_, i) => i !== pageNum - 1)
@@ -909,7 +921,15 @@ export default function PdfViewer({
     [current, captureScrollRatio]
   )
 
-  // Flechas ← → e Inicio / Fin para pasar de página, siempre que no se esté escribiendo
+  const handleToggleExpanded = useCallback((): void => {
+    if (!expanded) {
+      setFit(false)
+      setScale(1)
+    }
+    onToggleExpanded()
+  }, [expanded, onToggleExpanded])
+
+  // Flechas ← →, Inicio / Fin para pasar de página y F para ampliar/salir del modo grande
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
@@ -921,11 +941,14 @@ export default function PdfViewer({
       } else if (e.key === 'End') {
         e.preventDefault()
         goTo(total)
+      } else if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault()
+        handleToggleExpanded()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goTo, pageNum, total])
+  }, [goTo, pageNum, total, handleToggleExpanded])
 
   // Rueda: Ctrl = zoom; sin Ctrl el scroll es nativo y continuo entre todas las páginas
   useEffect(() => {
@@ -1138,15 +1161,33 @@ export default function PdfViewer({
         <button
           type="button"
           onClick={onToggleSidebar}
-          title={sidebarOpen ? 'Ocultar documentos' : 'Mostrar documentos'}
-          aria-label={sidebarOpen ? 'Ocultar documentos' : 'Mostrar documentos'}
+          title={sidebarOpen ? 'Ocultar lista de documentos' : 'Mostrar lista de documentos'}
+          aria-label={sidebarOpen ? 'Ocultar lista de documentos' : 'Mostrar lista de documentos'}
           className={btn(false)}
         >
           {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+          {expanded && !sidebarOpen && <span className="hidden sm:inline">Documentos</span>}
         </button>
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold" title={doc.name}>
-          {doc.name}
-        </h3>
+
+        {docs && docs.length > 1 && onSelectDoc ? (
+          <select
+            value={doc.id}
+            onChange={(e) => onSelectDoc(e.target.value)}
+            aria-label="Cambiar documento PDF"
+            title={doc.name}
+            className="min-w-0 max-w-xs flex-1 cursor-pointer truncate rounded-lg border border-transparent bg-transparent px-1.5 py-1 text-sm font-semibold text-ink outline-none transition hover:border-line hover:bg-surface focus:border-accent"
+          >
+            {docs.map((d) => (
+              <option key={d.id} value={d.id} className="bg-surface-strong text-ink">
+                {d.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold" title={doc.name}>
+            {doc.name}
+          </h3>
+        )}
 
         <div className="flex items-center gap-1">
           <button
@@ -1253,25 +1294,8 @@ export default function PdfViewer({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            // Al entrar en pantalla completa: zoom 100% fijo, no ajuste al ancho
-            if (!expanded) {
-              setFit(false)
-              setScale(1)
-            }
-            onToggleExpanded()
-          }}
-          title={expanded ? 'Salir de pantalla completa (Esc)' : 'Pantalla completa'}
-          aria-label={expanded ? 'Salir de pantalla completa' : 'Pantalla completa'}
-          className={btn(expanded)}
-        >
-          {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
-        </button>
-
         {/* Toggle Ver / Editar: muestra el modo al que irás al pulsar */}
-        <span className="mx-1 h-5 w-px bg-line" />
+        <span className="mx-0.5 h-5 w-px bg-line" />
         <button
           type="button"
           onClick={() => setViewMode((m) => (m === 'edit' ? 'view' : 'edit'))}
@@ -1286,6 +1310,30 @@ export default function PdfViewer({
           {viewMode === 'edit' ? <Eye size={15} /> : <Pencil size={15} />}
           <span className="ml-1 hidden sm:inline">{viewMode === 'edit' ? 'Ver' : 'Editar'}</span>
         </button>
+
+        {expanded ? (
+          <button
+            type="button"
+            onClick={handleToggleExpanded}
+            title="Salir del modo grande (Esc o F)"
+            aria-label="Salir del modo grande"
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-semibold text-ink shadow-2xs transition hover:border-red-400/60 hover:bg-red-500/15 hover:text-red-300"
+          >
+            <X size={15} strokeWidth={2.5} />
+            <span>Salir</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleToggleExpanded}
+            title="Abrir PDF en modo grande (F)"
+            aria-label="Abrir PDF en modo grande"
+            className="flex items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1.5 text-xs font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+          >
+            <Maximize size={14} />
+            <span className="hidden sm:inline">Ampliar</span>
+          </button>
+        )}
       </div>
 
       {/* Herramientas de anotación — solo en modo edición */}

@@ -8,14 +8,12 @@ import {
   List,
   ListOrdered,
   Pin,
-  Sparkles,
   Trash2,
   Underline
 } from 'lucide-react'
 import type { Note } from '../../shared/types'
 import type { FullSubject } from '../../lib/subjects'
 import { countWords, extractPlainText, noteInitialHtml, sanitizeNoteHtml } from '../../lib/notes'
-import { AiAssistantDrawer, type AiContextSource } from '../ai/AiAssistantPanel'
 
 interface FormatState {
   bold: boolean
@@ -85,7 +83,6 @@ export default function NoteEditor({
     onUpdateRef.current = onUpdate
   }, [onUpdate])
   const [formats, setFormats] = useState<FormatState>(EMPTY_FORMATS)
-  const [aiOpen, setAiOpen] = useState(false)
 
   const syncActiveFormats = useCallback(() => {
     const el = editorRef.current
@@ -253,20 +250,6 @@ export default function NoteEditor({
   const words = useMemo(() => countWords(note.content), [note.content])
   const displayTitle = note.title === 'Nueva nota' ? '' : note.title
 
-  const aiSource = useMemo<AiContextSource>(() => {
-    const linkedSubject = note.subjectId
-      ? subjects.find((s) => s.id === note.subjectId)?.name
-      : undefined
-    return {
-      sourceType: 'note',
-      sourceId: note.id,
-      subjectId: note.subjectId,
-      subjectName: linkedSubject,
-      sourceTitle: displayTitle.trim() || 'Apunte actual',
-      getText: () => (editorRef.current ? extractPlainText(editorRef.current) : note.content)
-    }
-  }, [note.id, note.subjectId, note.content, displayTitle, subjects])
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
       {/* Cabecera: Título + Asignatura + Acciones */}
@@ -420,24 +403,6 @@ export default function NoteEditor({
         >
           <ListOrdered size={15} />
         </ToolbarBtn>
-
-        <button
-          type="button"
-          onClick={() => {
-            flushBodyChange()
-            setAiOpen(true)
-          }}
-          disabled={words < 3}
-          title={
-            words < 3
-              ? 'Escribe unas palabras para poder consultar al asistente'
-              : 'Consultas rápidas, ideas clave o preguntas de comprensión sobre este apunte'
-          }
-          className="ml-auto flex items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg disabled:opacity-45"
-        >
-          <Sparkles size={13} />
-          <span>Asistente IA</span>
-        </button>
       </div>
 
       {/* Área de escritura normal y directa */}
@@ -475,8 +440,6 @@ export default function NoteEditor({
           })}
         </span>
       </footer>
-
-      <AiAssistantDrawer open={aiOpen} onClose={() => setAiOpen(false)} source={aiSource} />
     </div>
   )
 }

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { usePomodoro } from '../context/PomodoroContext'
+import { useConfirm } from '../components/ui/ConfirmProvider'
 import SubjectDetail, { type DetailTab } from '../components/subjects/SubjectDetail'
 import { daysLabel, daysLeft, formatMinutes } from '../lib/dates'
 import { nextExam, topicCounts } from '../lib/subjects'
@@ -36,6 +37,7 @@ export default function SubjectsPage({
 }: SubjectsPageProps): React.JSX.Element {
   const { subjects, notes, reminders, sessions, addSubject, deleteSubject } = useData()
   const pomo = usePomodoro()
+  const askConfirm = useConfirm()
   const [selectedState, setSelectedState] = useState<{
     subjectId: string
     tab?: DetailTab
@@ -79,11 +81,13 @@ export default function SubjectsPage({
   if (selectedSubject) {
     return (
       <SubjectDetail
+        key={selectedSubject.id}
         subject={selectedSubject}
         initialTab={selectedState?.tab}
         initialNoteId={selectedState?.noteId}
         initialDocId={selectedState?.docId}
         onBack={() => setSelectedState(null)}
+        onSelectSubject={(id) => setSelectedState({ subjectId: id, tab: selectedState?.tab })}
         onOpenNotes={onOpenNotes}
       />
     )
@@ -99,10 +103,16 @@ export default function SubjectsPage({
     setColor(COLORS[(COLORS.indexOf(color) + 1) % COLORS.length])
   }
 
-  const remove = (id: string, title: string): void => {
+  const remove = async (id: string, title: string): Promise<void> => {
     const count = notes.filter((n) => n.subjectId === id).length
-    const extra = count ? `\nSus ${count} notas se conservarán sin asignatura.` : ''
-    if (confirm(`¿Eliminar "${title}"?${extra}`)) {
+    const ok = await askConfirm({
+      title: `¿Eliminar «${title}»?`,
+      description: count
+        ? `Se eliminarán su temario y sus documentos PDF vinculados.\nSus ${count} notas se conservarán sin asignatura.`
+        : 'Se eliminarán su temario y sus documentos PDF vinculados.',
+      confirmLabel: 'Eliminar asignatura'
+    })
+    if (ok) {
       deleteSubject(id)
       if (justAdded?.id === id) setJustAdded(null)
     }

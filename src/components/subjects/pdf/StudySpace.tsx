@@ -1,14 +1,14 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   FileText,
   FolderSearch,
   ListChecks,
+  Maximize,
   MoreVertical,
   PanelLeftOpen,
   Pencil,
   Search,
-  Sparkles,
   StickyNote,
   Trash2,
   TriangleAlert,
@@ -19,6 +19,7 @@ import type { PdfDocMeta } from '../../../shared/types'
 import type { FullSubject } from '../../../lib/subjects'
 import { addDocByPath, deleteDoc, listAllDocs, listDocs, updateDoc } from '../../../lib/pdfStore'
 import ErrorBoundary from '../../ui/ErrorBoundary'
+import { useConfirm } from '../../ui/ConfirmProvider'
 import { RailPomodoro, StudyCompanion, type CompanionTab } from './StudyCompanion'
 
 // pdf.js es pesado: solo se descarga al abrir un documento
@@ -45,11 +46,12 @@ export default function StudySpace({
   onDocsChange?: (docs: PdfDocMeta[]) => void
 }): React.JSX.Element {
   const subjectId = subject.id
+  const askConfirm = useConfirm()
   const [docs, setDocs] = useState<PdfDocMeta[]>([])
   const [companion, setCompanion] = useState<CompanionTab | null>(() => {
     try {
       const v = localStorage.getItem(COMPANION_KEY)
-      return v === 'notes' || v === 'topics' || v === 'ai' ? v : null
+      return v === 'notes' || v === 'topics' ? v : null
     } catch {
       return null
     }
@@ -91,16 +93,34 @@ export default function StudySpace({
     [subjectId]
   )
 
-  const openAiForPdf = (d: PdfDocMeta): void => {
+  const sidebarBeforeExpand = useRef(sidebarOpen)
+
+  const enterExpanded = useCallback((): void => {
+    setExpanded((prev) => {
+      if (prev) return prev
+      sidebarBeforeExpand.current = sidebarOpen
+      setSidebarOpen(false)
+      return true
+    })
+  }, [sidebarOpen])
+
+  const exitExpanded = useCallback((): void => {
+    setExpanded((prev) => {
+      if (!prev) return prev
+      setSidebarOpen(sidebarBeforeExpand.current)
+      return false
+    })
+  }, [])
+
+  const toggleExpanded = useCallback((): void => {
+    if (expanded) exitExpanded()
+    else enterExpanded()
+  }, [expanded, enterExpanded, exitExpanded])
+
+  const openExpandedPdf = (d: PdfDocMeta): void => {
     setMenuId(null)
     select(d.id)
-    setLastCompanion('ai')
-    setCompanion('ai')
-    try {
-      localStorage.setItem(COMPANION_KEY, 'ai')
-    } catch {
-      /* ignore */
-    }
+    enterExpanded()
   }
 
   const refresh = useCallback(async (): Promise<PdfDocMeta[]> => {
@@ -158,12 +178,12 @@ export default function StudySpace({
       }
       if (expanded && !(e.target as HTMLElement)?.matches('textarea,input')) {
         e.stopPropagation()
-        setExpanded(false)
+        exitExpanded()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [expanded, menuId])
+  }, [expanded, menuId, exitExpanded])
 
   /** Añade PDFs por ruta: no se copian, siguen en su ubicación original. */
   const addPaths = async (infos: { path: string; name: string; size: number }[]): Promise<void> => {
@@ -213,7 +233,13 @@ export default function StudySpace({
 
   const remove = async (d: PdfDocMeta): Promise<void> => {
     setMenuId(null)
-    if (!confirm(`¿Eliminar «${d.name}» y todas sus anotaciones?`)) return
+    const ok = await askConfirm({
+      title: `¿Eliminar «${d.name}»?`,
+      description:
+        'Se quitará de Study Center junto con sus anotaciones. El archivo original en tu equipo no se borrará.',
+      confirmLabel: 'Eliminar de la lista'
+    })
+    if (!ok) return
     if (activeId === d.id) select(null)
     try {
       localStorage.removeItem(`study-center:pdf-page:${d.id}`)
@@ -470,8 +496,15 @@ export default function StudySpace({
                         <button
                           type="button"
                           onClick={() => select(d.id)}
+                          onDoubleClick={() => {
+                            if (!isMissing) openExpandedPdf(d)
+                          }}
                           aria-current={isActive ? 'true' : undefined}
-                          title={isMissing && d.path ? `No encontrado: ${d.path}` : d.name}
+                          title={
+                            isMissing && d.path
+                              ? `No encontrado: ${d.path}`
+                              : `${d.name} (doble clic para abrir en modo grande)`
+                          }
                           className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2.5 text-left"
                         >
                           {isMissing ? (
@@ -501,6 +534,17 @@ export default function StudySpace({
                             </span>
                           )}
                         </button>
+                        {!isMissing && (
+                          <button
+                            type="button"
+                            onClick={() => openExpandedPdf(d)}
+                            aria-label={`Abrir ${d.name} en modo grande`}
+                            title="Abrir en modo grande"
+                            className="rounded-lg p-1.5 text-muted opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface hover:text-accent-strong focus-visible:opacity-100"
+                          >
+                            <Maximize size={13} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setMenuId(menuId === d.id ? null : d.id)}
@@ -525,10 +569,10 @@ export default function StudySpace({
                             <button
                               role="menuitem"
                               type="button"
-                              onClick={() => openAiForPdf(d)}
+                              onClick={() => openExpandedPdf(d)}
                               className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-accent-soft"
                             >
-                              <Sparkles size={13} /> Consultar con IA
+                              <Maximize size={13} /> Abrir en modo grande
                             </button>
                           )}
                           <button
@@ -587,11 +631,13 @@ export default function StudySpace({
                 <PdfViewer
                   key={`${active.id}|${active.path ?? ''}`}
                   doc={active}
+                  docs={docs}
+                  onSelectDoc={select}
                   onPages={handleActivePages}
                   sidebarOpen={sidebarOpen}
                   onToggleSidebar={() => setSidebarOpen((o) => !o)}
                   expanded={expanded}
-                  onToggleExpanded={() => setExpanded((x) => !x)}
+                  onToggleExpanded={toggleExpanded}
                   onRelocate={() => void relocateDoc(active)}
                 />
               </Suspense>
@@ -603,9 +649,22 @@ export default function StudySpace({
                   type="button"
                   onClick={() => setSidebarOpen(true)}
                   aria-label="Mostrar documentos"
-                  className="absolute top-3 left-3 flex items-center gap-1 rounded-lg bg-surface px-2 py-1.5 text-xs text-muted hover:text-ink"
+                  className="absolute top-3 left-3 flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1.5 text-xs font-medium text-muted hover:text-ink"
                 >
                   <PanelLeftOpen size={16} />
+                  <span>Documentos</span>
+                </button>
+              )}
+              {expanded && (
+                <button
+                  type="button"
+                  onClick={exitExpanded}
+                  title="Salir del modo grande (Esc)"
+                  aria-label="Salir del modo grande"
+                  className="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-semibold text-ink shadow-xs transition hover:border-red-400/60 hover:bg-red-500/15 hover:text-red-300"
+                >
+                  <X size={15} strokeWidth={2.5} />
+                  <span>Salir</span>
                 </button>
               )}
               <div className="max-w-sm text-center">
@@ -632,11 +691,10 @@ export default function StudySpace({
           )}
         </main>
 
-        {/* ── Panel lateral opcional: Apuntes / Temario / IA sin salir del PDF ── */}
+        {/* ── Panel lateral opcional: Apuntes / Temario sin salir del PDF ── */}
         {companion && (
           <StudyCompanion
             subject={subject}
-            activeDoc={active && !missing.has(active.id) ? active : null}
             tab={companion}
             onTab={(t) => {
               setLastCompanion(t)
@@ -651,7 +709,7 @@ export default function StudySpace({
           />
         )}
 
-        {/* Raíl derecho compacto: abrir Apuntes / Temario / IA + reloj en pantalla completa */}
+        {/* Raíl derecho compacto: abrir Apuntes / Temario + reloj en pantalla completa */}
         <div className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-l border-line/60 bg-surface-strong/40 p-1.5">
           <button
             type="button"
@@ -681,20 +739,6 @@ export default function StudySpace({
           >
             <ListChecks size={16} />
           </button>
-          <button
-            type="button"
-            onClick={() => toggleCompanion('ai')}
-            aria-pressed={companion === 'ai'}
-            title="Consultas rápidas con IA sobre este documento"
-            aria-label="Asistente IA junto al PDF"
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
-              companion === 'ai'
-                ? 'bg-accent text-bg shadow-xs'
-                : 'text-muted hover:bg-accent-soft hover:text-ink'
-            }`}
-          >
-            <Sparkles size={16} />
-          </button>
           {expanded && (
             <div className="mt-auto w-full">
               <RailPomodoro />
@@ -702,11 +746,7 @@ export default function StudySpace({
           )}
           {!expanded && companion === null && (
             <span className="mt-auto text-[9px] font-medium text-muted [writing-mode:vertical-rl]">
-              {lastCompanion === 'notes'
-                ? 'Apuntes'
-                : lastCompanion === 'topics'
-                  ? 'Temario'
-                  : 'Asistente IA'}
+              {lastCompanion === 'notes' ? 'Apuntes' : 'Temario'}
             </span>
           )}
         </div>

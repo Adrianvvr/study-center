@@ -179,6 +179,12 @@ export default function AppLayout(): React.JSX.Element {
 
   return (
     <div className="relative flex h-full">
+      <a
+        href="#contenido"
+        className="sr-only fixed top-3 left-3 z-[80] rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-bg shadow-lg focus:not-sr-only"
+      >
+        Saltar al contenido principal
+      </a>
       {/* Velo regulable para que el fondo no reste legibilidad */}
       <div
         className="pointer-events-none absolute inset-0 bg-bg"
@@ -197,7 +203,8 @@ export default function AppLayout(): React.JSX.Element {
       <main
         ref={mainRef}
         id="contenido"
-        className="relative min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6"
+        tabIndex={-1}
+        className="relative min-w-0 flex-1 overflow-y-auto p-3 outline-none sm:p-4 lg:p-6"
       >
         {!focus && (
           <div

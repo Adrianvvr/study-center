@@ -26,6 +26,9 @@
 :root[data-veil='strong'] {
   --veil-opacity: 0.68;
 }
+:root[data-font='large'] {
+  font-size: 112.5%;
+}
 
 :root[data-theme='dark'] {
   --bg: hsl(var(--hue) 25% 9%);

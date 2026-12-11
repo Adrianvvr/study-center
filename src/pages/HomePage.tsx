@@ -185,7 +185,7 @@ export default function HomePage({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Estudiado hoy"
           value={formatMinutes(todayMin)}
@@ -239,206 +239,227 @@ export default function HomePage({
         </div>
       )}
 
-      <section className="glass flex items-start gap-4 p-5">
-        <CalendarClock className="mt-0.5 shrink-0 text-accent-strong" />
-        {upcomingExamsList.length > 0 ? (
-          <div className="flex-1 space-y-2">
-            {nextExam && nextExam.date && (
-              <p>
-                Próximo examen: <strong>{nextExam.title}</strong>
-                {nextExam.subjectId && subjectMap.has(nextExam.subjectId) && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenSubject?.(nextExam.subjectId!)}
-                    className="ml-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
-                  >
-                    {subjectMap.get(nextExam.subjectId)?.name}
-                  </button>
-                )}{' '}
-                <span className="text-muted">
-                  ({formatFullDate(nextExam.date)}
-                  {nextExam.time ? ` · ${nextExam.time}` : ''} ·{' '}
-                  {daysLabel(daysLeft(nextExam.date) ?? 0)})
-                </span>
-              </p>
-            )}
-            {upcomingExamsList.length > 1 && (
-              <ul className="space-y-1 border-t border-line/60 pt-2 text-xs text-muted">
-                {upcomingExamsList.slice(1).map((ex) => {
-                  const sub = ex.subjectId ? subjectMap.get(ex.subjectId) : undefined
-                  return (
-                    <li key={ex.id} className="flex items-center gap-2">
-                      <span className="font-medium text-ink">{ex.title}</span>
-                      {sub && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenSubject?.(sub.id)}
-                          className="rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
-                        >
-                          {sub.name}
-                        </button>
-                      )}
-                      {ex.date && (
-                        <span>
-                          · {formatFullDate(ex.date)}
-                          {ex.time ? ` ${ex.time}` : ''} ({daysLabel(daysLeft(ex.date) ?? 0)})
-                        </span>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
+      {/* Bloque principal accionable en 2 columnas equilibradas: Plan de hoy + Exámenes */}
+      <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
+        {/* Panel accionable: Tu plan de hoy (conectado en vivo con la Agenda y Recordatorios) */}
+        <section className="glass space-y-3 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ListChecks size={18} className="text-accent-strong" />
+              <h2 className="text-sm font-semibold text-ink">
+                Tu plan de hoy ·{' '}
+                <span className="font-normal text-muted">{formatLongDate(todayIso)}</span>
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('agenda')}
+              className="text-xs font-medium text-accent-strong hover:underline"
+            >
+              Editar en Agenda →
+            </button>
           </div>
-        ) : (
-          <p className="flex-1 text-muted">
-            No hay exámenes próximos. Añádelos en la Agenda o en el widget de recordatorios.
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={() => onNavigate('agenda')}
-          className="shrink-0 rounded-xl bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
-        >
-          Ver Agenda →
-        </button>
-      </section>
 
-      {/* Panel accionable: Tu plan de hoy (conectado en vivo con la Agenda y Recordatorios) */}
-      <section className="glass space-y-3 p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ListChecks size={18} className="text-accent-strong" />
-            <h2 className="text-sm font-semibold text-ink">
-              Tu plan de hoy ·{' '}
-              <span className="font-normal text-muted">{formatLongDate(todayIso)}</span>
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('agenda')}
-            className="text-xs font-medium text-accent-strong hover:underline"
-          >
-            Editar en Agenda →
-          </button>
-        </div>
+          {todayNote && (
+            <p className="rounded-xl border border-line/60 bg-surface-strong/50 px-3 py-2 text-xs leading-relaxed whitespace-pre-line text-ink">
+              {todayNote}
+            </p>
+          )}
 
-        {todayNote && (
-          <p className="rounded-xl border border-line/60 bg-surface-strong/50 px-3 py-2 text-xs leading-relaxed whitespace-pre-line text-ink">
-            {todayNote}
-          </p>
-        )}
-
-        {(todayReminders.length > 0 || todayTasks.length > 0) && (
-          <ul className="space-y-1.5">
-            {todayReminders.map((r) => {
-              const d = daysLeft(r.date)
-              const sub = r.subjectId ? subjectMap.get(r.subjectId) : undefined
-              return (
-                <li
-                  key={r.id}
-                  className="flex items-center gap-2.5 rounded-xl bg-surface-strong/60 px-3 py-1.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    onClick={() => updateReminder(r.id, { done: !r.done })}
-                    aria-pressed={r.done}
-                    aria-label={`Marcar «${r.title}» como ${r.done ? 'pendiente' : 'hecho'}`}
-                    title={r.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
-                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                      r.done
-                        ? 'border-accent bg-accent text-bg'
-                        : 'border-muted hover:border-accent'
-                    }`}
+          {(todayReminders.length > 0 || todayTasks.length > 0) && (
+            <ul className="space-y-1.5">
+              {todayReminders.map((r) => {
+                const d = daysLeft(r.date)
+                const sub = r.subjectId ? subjectMap.get(r.subjectId) : undefined
+                return (
+                  <li
+                    key={r.id}
+                    className="flex items-center gap-2.5 rounded-xl bg-surface-strong/60 px-3 py-1.5 text-xs"
                   >
-                    {r.done && <Check size={10} />}
-                  </button>
-                  <span
-                    className={`flex-1 ${r.done ? 'text-muted line-through' : 'font-medium text-ink'}`}
-                  >
-                    {r.time ? `${r.time} · ` : ''}
-                    {r.title}
-                  </span>
-                  {sub && (
                     <button
                       type="button"
-                      onClick={() => onOpenSubject?.(sub.id)}
-                      className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900 transition hover:opacity-85"
-                      style={{ backgroundColor: sub.color }}
+                      onClick={() => updateReminder(r.id, { done: !r.done })}
+                      aria-pressed={r.done}
+                      aria-label={`Marcar «${r.title}» como ${r.done ? 'pendiente' : 'hecho'}`}
+                      title={r.done ? 'Marcar como pendiente' : 'Marcar como hecho'}
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                        r.done
+                          ? 'border-accent bg-accent text-bg'
+                          : 'border-muted hover:border-accent'
+                      }`}
                     >
-                      {sub.name}
+                      {r.done && <Check size={10} />}
                     </button>
-                  )}
-                  {d !== null && d < 0 && !r.done && (
-                    <span className="rounded bg-red-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-red-400">
-                      vencido
+                    <span
+                      className={`flex-1 ${r.done ? 'text-muted line-through' : 'font-medium text-ink'}`}
+                    >
+                      {r.time ? `${r.time} · ` : ''}
+                      {r.title}
                     </span>
-                  )}
+                    {sub && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubject?.(sub.id)}
+                        className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900 transition hover:opacity-85"
+                        style={{ backgroundColor: sub.color }}
+                      >
+                        {sub.name}
+                      </button>
+                    )}
+                    {d !== null && d < 0 && !r.done && (
+                      <span className="rounded bg-red-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-red-400">
+                        vencido
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+
+              {todayTasks.map((t) => (
+                <li
+                  key={t.id}
+                  className="group flex items-center gap-2.5 rounded-xl bg-surface/60 px-3 py-1.5 text-xs"
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAgendaDay(todayIso, (prev) => ({
+                        tasks: (prev.tasks ?? []).map((x) =>
+                          x.id === t.id ? { ...x, done: !x.done } : x
+                        )
+                      }))
+                    }
+                    aria-pressed={t.done}
+                    aria-label={`Marcar «${t.text}» como ${t.done ? 'pendiente' : 'hecha'}`}
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                      t.done ? 'border-accent bg-accent text-bg' : 'border-line hover:border-accent'
+                    }`}
+                  >
+                    {t.done && <Check size={10} />}
+                  </button>
+                  <span className={`flex-1 ${t.done ? 'text-muted line-through' : 'text-ink'}`}>
+                    {t.text}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAgendaDay(todayIso, (prev) => ({
+                        tasks: (prev.tasks ?? []).filter((x) => x.id !== t.id)
+                      }))
+                    }
+                    title="Eliminar tarea"
+                    aria-label={`Eliminar tarea «${t.text}»`}
+                    className="rounded p-0.5 text-muted opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100"
+                  >
+                    <X size={13} />
+                  </button>
                 </li>
-              )
-            })}
-
-            {todayTasks.map((t) => (
-              <li
-                key={t.id}
-                className="group flex items-center gap-2.5 rounded-xl bg-surface/60 px-3 py-1.5 text-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateAgendaDay(todayIso, (prev) => ({
-                      tasks: (prev.tasks ?? []).map((x) =>
-                        x.id === t.id ? { ...x, done: !x.done } : x
-                      )
-                    }))
-                  }
-                  aria-pressed={t.done}
-                  aria-label={`Marcar «${t.text}» como ${t.done ? 'pendiente' : 'hecha'}`}
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                    t.done ? 'border-accent bg-accent text-bg' : 'border-line hover:border-accent'
-                  }`}
-                >
-                  {t.done && <Check size={10} />}
-                </button>
-                <span className={`flex-1 ${t.done ? 'text-muted line-through' : 'text-ink'}`}>
-                  {t.text}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateAgendaDay(todayIso, (prev) => ({
-                      tasks: (prev.tasks ?? []).filter((x) => x.id !== t.id)
-                    }))
-                  }
-                  title="Eliminar tarea"
-                  aria-label={`Eliminar tarea «${t.text}»`}
-                  className="rounded p-0.5 text-muted opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100"
-                >
-                  <X size={13} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <form onSubmit={handleAddTodayTask} className="flex gap-2">
-          <input
-            value={todayTaskDraft}
-            onChange={(e) => setTodayTaskDraft(e.target.value)}
-            placeholder="+ Añadir objetivo para hoy (se guarda en tu Agenda)…"
-            aria-label="Añadir objetivo para hoy"
-            className="min-w-0 flex-1 rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs outline-none focus:border-accent"
-          />
-          {todayTaskDraft.trim() && (
-            <button
-              type="submit"
-              className="flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-bg"
-            >
-              <Plus size={13} /> Añadir
-            </button>
+              ))}
+            </ul>
           )}
-        </form>
-      </section>
+
+          <form onSubmit={handleAddTodayTask} className="flex gap-2">
+            <input
+              value={todayTaskDraft}
+              onChange={(e) => setTodayTaskDraft(e.target.value)}
+              placeholder="+ Añadir objetivo para hoy (se guarda en tu Agenda)…"
+              aria-label="Añadir objetivo para hoy"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-surface-strong px-3 py-1.5 text-xs outline-none focus:border-accent"
+            />
+            {todayTaskDraft.trim() && (
+              <button
+                type="submit"
+                className="flex items-center gap-1 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-bg"
+              >
+                <Plus size={13} /> Añadir
+              </button>
+            )}
+          </form>
+        </section>
+
+        {/* Próximos exámenes */}
+        <section className="glass space-y-3 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarClock size={18} className="shrink-0 text-accent-strong" />
+              <h2 className="text-sm font-semibold text-ink">Próximos exámenes</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('agenda')}
+              className="shrink-0 rounded-xl bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+            >
+              Ver Agenda →
+            </button>
+          </div>
+
+          {upcomingExamsList.length > 0 ? (
+            <div className="space-y-2.5">
+              {nextExam && nextExam.date && (
+                <div className="rounded-xl border border-accent/35 bg-accent-soft/25 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <strong className="text-sm text-ink">{nextExam.title}</strong>
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-bg">
+                      {daysLabel(daysLeft(nextExam.date) ?? 0)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-muted">
+                    <span>
+                      {formatFullDate(nextExam.date)}
+                      {nextExam.time ? ` · ${nextExam.time}` : ''}
+                    </span>
+                    {nextExam.subjectId && subjectMap.has(nextExam.subjectId) && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSubject?.(nextExam.subjectId!)}
+                        className="rounded-full bg-surface-strong px-2 py-0.2 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+                      >
+                        {subjectMap.get(nextExam.subjectId)?.name}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {upcomingExamsList.length > 1 && (
+                <ul className="space-y-1.5 text-xs text-muted">
+                  {upcomingExamsList.slice(1, 5).map((ex) => {
+                    const sub = ex.subjectId ? subjectMap.get(ex.subjectId) : undefined
+                    return (
+                      <li
+                        key={ex.id}
+                        className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-surface-strong/50 px-2.5 py-1.5"
+                      >
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium text-ink">{ex.title}</span>
+                          {sub && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSubject?.(sub.id)}
+                              className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
+                            >
+                              {sub.name}
+                            </button>
+                          )}
+                        </div>
+                        {ex.date && (
+                          <span className="shrink-0 text-[11px]">
+                            {formatFullDate(ex.date)} ({daysLabel(daysLeft(ex.date) ?? 0)})
+                          </span>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed border-line p-4 text-center text-xs text-muted">
+              No hay exámenes próximos. Añádelos en la Agenda o desde cada asignatura.
+            </p>
+          )}
+        </section>
+      </div>
 
       <StudyStats onOpenSubject={onOpenSubject} />
     </div>
@@ -458,10 +479,10 @@ function Stat({
     <button
       type="button"
       onClick={onClick}
-      className="glass p-5 text-left transition hover:-translate-y-0.5"
+      className="glass px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-accent/60"
     >
-      <p className="text-3xl font-semibold text-accent-strong">{value}</p>
-      <p className="text-sm text-muted">{label}</p>
+      <p className="text-2xl font-semibold text-accent-strong tabular-nums">{value}</p>
+      <p className="text-xs text-muted">{label}</p>
     </button>
   )
 }

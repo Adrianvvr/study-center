@@ -1,17 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import {
-  IPC,
-  type AiAskRequest,
-  type AiAskResponse,
-  type AiResult,
-  type AiStatus,
-  type ExtractSyllabusRequest,
-  type ExtractSyllabusResponse,
-  type PrioritizeScheduleRequest,
-  type SpacedRepetitionPlan,
-  type StoreKey,
-  type StoreSchema
-} from '../../src/shared/types'
+import { IPC, StoreKey, StoreSchema } from '../../src/shared/types'
 
 // Custom APIs for renderer
 const api = {
@@ -48,15 +36,6 @@ const api = {
     annSaveSync: (id: string, data: unknown): boolean =>
       ipcRenderer.sendSync(IPC.annSaveSync, id, data),
     annDelete: (id: string): Promise<boolean> => ipcRenderer.invoke(IPC.annDelete, id)
-  },
-  ai: {
-    status: (): Promise<AiStatus> => ipcRenderer.invoke(IPC.aiStatus),
-    ask: (req: AiAskRequest): Promise<AiResult<AiAskResponse>> =>
-      ipcRenderer.invoke(IPC.aiAsk, req),
-    extractSyllabus: (req: ExtractSyllabusRequest): Promise<AiResult<ExtractSyllabusResponse>> =>
-      ipcRenderer.invoke(IPC.aiExtractSyllabus, req),
-    prioritizeSchedule: (req: PrioritizeScheduleRequest): Promise<AiResult<SpacedRepetitionPlan>> =>
-      ipcRenderer.invoke(IPC.aiPrioritizeSchedule, req)
   }
 }
 

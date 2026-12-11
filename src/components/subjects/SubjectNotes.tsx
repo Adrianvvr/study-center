@@ -45,8 +45,6 @@ export default function SubjectNotes({
   }
 
   const remove = (note: Note): void => {
-    const { heading } = getNoteDisplay(note)
-    if (!confirm(`¿Eliminar la nota "${heading}"?`)) return
     deleteNote(note.id)
     if (openId === note.id) setOpenId(null)
   }

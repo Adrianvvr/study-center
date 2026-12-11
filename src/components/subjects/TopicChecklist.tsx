@@ -1,6 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
-  AlertCircle,
   ArrowDown,
   ArrowUp,
   BookOpen,
@@ -8,82 +7,41 @@ import {
   CheckCircle2,
   FileText,
   ListPlus,
-  Loader2,
   Minus,
   Plus,
   RefreshCw,
-  Sparkles,
   Trash2
 } from 'lucide-react'
 import type { FullSubject } from '../../lib/subjects'
 import { topicCompletedPhases, topicCompletedUnits, topicCounts } from '../../lib/subjects'
-import { daysLeft, localDateStr } from '../../lib/dates'
-import type { PrioritizeScheduleRequest, Reminder, TopicPhases } from '../../shared/types'
-import SpacedRepetitionModal from '../ai/SpacedRepetitionModal'
+import type { TopicPhases } from '../../shared/types'
+import { useConfirm } from '../ui/ConfirmProvider'
 
 interface TopicChecklistProps {
   subject: FullSubject
-  exams?: Reminder[]
   onUpdateTopics: (topics: FullSubject['topics']) => void
   onUpdateTargetVueltas?: (target: number) => void
 }
 
-type TopicFilter = 'all' | 'weak' | 'pending' | 'inProgress' | 'completed'
+type TopicFilter = 'all' | 'pending' | 'inProgress' | 'completed'
 
 export default function TopicChecklist({
   subject,
-  exams = [],
   onUpdateTopics,
   onUpdateTargetVueltas
 }: TopicChecklistProps): React.JSX.Element {
+  const askConfirm = useConfirm()
   const [newTitle, setNewTitle] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
   const [bulkCount, setBulkCount] = useState('10')
-  const [extractingPdf, setExtractingPdf] = useState(false)
-  const [extractError, setExtractError] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState('')
   const [filter, setFilter] = useState<TopicFilter>('all')
-  const [scheduleOpen, setScheduleOpen] = useState(false)
 
   const topics = subject.topics
   const counts = topicCounts(subject)
   const targetVueltas = Math.max(1, subject.targetVueltas ?? 1)
-  const weakCount = useMemo(() => topics.filter((t) => Boolean(t.weak)).length, [topics])
-
-  const scheduleRequest = useMemo<PrioritizeScheduleRequest>(() => {
-    const todayIso = localDateStr()
-    const upcomingExams = exams
-      .filter((ex) => !ex.done && ex.date)
-      .map((ex) => ({
-        id: ex.id,
-        title: ex.title,
-        date: ex.date!,
-        daysLeft: daysLeft(ex.date) ?? 0
-      }))
-      .filter((ex) => ex.daysLeft >= 0)
-      .sort((a, b) => a.daysLeft - b.daysLeft)
-
-    return {
-      subjectName: subject.name,
-      todayIso,
-      targetVueltas,
-      topics: topics.map((t) => ({
-        id: t.id,
-        title: t.title,
-        weak: Boolean(t.weak),
-        reviews: t.reviews ?? 0,
-        targetVueltas,
-        phases: t.phases,
-        progressPct: Math.min(
-          100,
-          Math.round((topicCompletedUnits(t, targetVueltas) / targetVueltas) * 100)
-        )
-      })),
-      exams: upcomingExams
-    }
-  }, [subject.name, targetVueltas, topics, exams])
 
   const makeTopic = (title: string): FullSubject['topics'][number] => ({
     id: crypto.randomUUID(),
@@ -125,33 +83,7 @@ export default function TopicChecklist({
     const lines = bulkText.split(/\r?\n/)
     addManyTitles(lines)
     setBulkText('')
-    setExtractError(null)
     setBulkOpen(false)
-  }
-
-  const handleExtractFromPdf = async (): Promise<void> => {
-    setExtractError(null)
-    const picked = await window.api.pdf.pick(false)
-    const file = picked[0]
-    if (!file) return
-    setExtractingPdf(true)
-    try {
-      const res = await window.api.ai.extractSyllabus({
-        subjectName: subject.name,
-        pdfPath: file.path
-      })
-      if (!res.ok) {
-        setExtractError(res.error.message)
-        return
-      }
-      setBulkText((prev) =>
-        prev.trim() ? `${prev.trim()}\n${res.data.topics.join('\n')}` : res.data.topics.join('\n')
-      )
-    } catch {
-      setExtractError('No se pudo extraer el temario del PDF seleccionado.')
-    } finally {
-      setExtractingPdf(false)
-    }
   }
 
   const moveTopic = (topicId: string, dir: -1 | 1): void => {
@@ -230,12 +162,13 @@ export default function TopicChecklist({
     onUpdateTopics(updated)
   }
 
-  const handleToggleWeak = (topicId: string): void => {
-    onUpdateTopics(topics.map((t) => (t.id === topicId ? { ...t, weak: !t.weak } : t)))
-  }
-
-  const handleDeleteTopic = (topicId: string, title: string): void => {
-    if (confirm(`¿Eliminar el tema "${title}"?`)) {
+  const handleDeleteTopic = async (topicId: string, title: string): Promise<void> => {
+    const ok = await askConfirm({
+      title: `¿Eliminar «${title}»?`,
+      description: 'Se perderán el progreso de fases y vueltas de este tema.',
+      confirmLabel: 'Eliminar tema'
+    })
+    if (ok) {
       onUpdateTopics(topics.filter((t) => t.id !== topicId))
     }
   }
@@ -257,7 +190,6 @@ export default function TopicChecklist({
     const c = topicCompletedPhases(t)
     const isCompleted = rev >= targetVueltas || (targetVueltas === 1 && c === 3)
     const isInProgress = !isCompleted && (rev > 0 || c > 0)
-    if (filter === 'weak') return Boolean(t.weak)
     if (filter === 'completed') return isCompleted
     if (filter === 'inProgress') return isInProgress
     if (filter === 'pending') return !isCompleted && !isInProgress
@@ -307,18 +239,6 @@ export default function TopicChecklist({
               {targetVueltas === 1 ? 'vuelta' : 'vueltas'}
             </span>
           </div>
-
-          {counts.total > 0 && (
-            <button
-              type="button"
-              onClick={() => setScheduleOpen(true)}
-              title="Analiza temas flojos y pendientes junto a tus exámenes para sugerir un plan con repetición espaciada"
-              className="flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-bg shadow-xs transition hover:opacity-90"
-            >
-              <Sparkles size={14} />
-              <span>Planificar repaso</span>
-            </button>
-          )}
 
           {counts.total > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -404,25 +324,9 @@ export default function TopicChecklist({
           </div>
 
           <form onSubmit={handleAddBulkLines} className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="block text-muted">
-                O pega el índice de tu guía docente (un tema por línea):
-              </label>
-              <button
-                type="button"
-                disabled={extractingPdf}
-                onClick={() => void handleExtractFromPdf()}
-                className="flex items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg disabled:opacity-50"
-              >
-                {extractingPdf ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <Sparkles size={12} />
-                )}
-                <span>{extractingPdf ? 'Extrayendo temas…' : 'Extraer de un PDF con IA'}</span>
-              </button>
-            </div>
-            {extractError && <p className="text-[11px] text-red-400">{extractError}</p>}
+            <label className="block text-muted">
+              O pega aquí el índice de tu guía docente (un tema por línea):
+            </label>
             <textarea
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
@@ -460,7 +364,6 @@ export default function TopicChecklist({
             {(
               [
                 { id: 'all', label: `Todos (${counts.total})` },
-                ...(weakCount > 0 ? [{ id: 'weak' as const, label: `Flojos (${weakCount})` }] : []),
                 { id: 'pending', label: `Pendientes (${counts.pending})` },
                 { id: 'inProgress', label: `En curso (${counts.inProgress})` },
                 { id: 'completed', label: `Dominados (${counts.completed})` }
@@ -617,25 +520,6 @@ export default function TopicChecklist({
                     )}
                     <button
                       type="button"
-                      onClick={() => handleToggleWeak(t.id)}
-                      aria-pressed={Boolean(t.weak)}
-                      title={
-                        t.weak
-                          ? 'Marcado como tema flojo (pulsa para quitar)'
-                          : 'Marcar como tema flojo para que la IA lo priorice en el repaso'
-                      }
-                      className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition ${
-                        t.weak
-                          ? 'border-amber-400/60 bg-amber-500/20 text-amber-300'
-                          : 'border-transparent bg-surface text-muted hover:border-amber-400/40 hover:text-amber-300'
-                      }`}
-                    >
-                      <AlertCircle size={11} />
-                      <span>Flojo</span>
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={() => handleToggleFullTopic(t.id)}
                       title={
                         isTargetMet
@@ -741,12 +625,6 @@ export default function TopicChecklist({
           })}
         </ul>
       )}
-
-      <SpacedRepetitionModal
-        open={scheduleOpen}
-        onClose={() => setScheduleOpen(false)}
-        request={scheduleRequest}
-      />
     </section>
   )
 }

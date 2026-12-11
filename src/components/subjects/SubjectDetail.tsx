@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarPlus,
   Check,
+  ChevronRight,
   Clock,
   FileText,
   GraduationCap,
@@ -21,6 +22,7 @@ import { listDocs } from '../../lib/pdfStore'
 import { nextExam, subjectExams, topicCounts } from '../../lib/subjects'
 import { useData } from '../../context/DataContext'
 import { usePomodoro } from '../../context/PomodoroContext'
+import { useConfirm } from '../ui/ConfirmProvider'
 import TopicChecklist from './TopicChecklist'
 import PracticeTracker from './PracticeTracker'
 import SubjectNotes from './SubjectNotes'
@@ -36,6 +38,7 @@ interface SubjectDetailProps {
   initialNoteId?: string | null
   initialDocId?: string | null
   onBack: () => void
+  onSelectSubject?: (subjectId: string) => void
   onOpenNotes?: (opts: { noteId?: string; subjectId?: string }) => void
 }
 
@@ -45,9 +48,11 @@ export default function SubjectDetail({
   initialNoteId = null,
   initialDocId = null,
   onBack,
+  onSelectSubject,
   onOpenNotes
 }: SubjectDetailProps): React.JSX.Element {
   const {
+    subjects,
     notes,
     reminders,
     sessions,
@@ -58,6 +63,7 @@ export default function SubjectDetail({
     deleteReminder
   } = useData()
   const pomo = usePomodoro()
+  const askConfirm = useConfirm()
 
   const [activeTab, setActiveTab] = useState<DetailTab>(initialTab)
   const [editingTitle, setEditingTitle] = useState(false)
@@ -154,11 +160,15 @@ export default function SubjectDetail({
     setColorPickerOpen(false)
   }
 
-  const handleDelete = (): void => {
-    const extra = subjectNotesCount
-      ? `\nSus ${subjectNotesCount} notas se conservarán sin asignatura.`
-      : ''
-    if (confirm(`¿Eliminar la asignatura "${subject.name}"?${extra}`)) {
+  const handleDelete = async (): Promise<void> => {
+    const ok = await askConfirm({
+      title: `¿Eliminar «${subject.name}»?`,
+      description: subjectNotesCount
+        ? `Se eliminarán su temario y sus documentos PDF vinculados.\nSus ${subjectNotesCount} notas se conservarán sin asignatura.`
+        : 'Se eliminarán su temario y sus documentos PDF vinculados.',
+      confirmLabel: 'Eliminar asignatura'
+    })
+    if (ok) {
       deleteSubject(subject.id)
       onBack()
     }
@@ -170,16 +180,37 @@ export default function SubjectDetail({
 
   return (
     <div className="space-y-5 pb-20">
-      {/* Barra superior: volver + Pomodoro + eliminar */}
+      {/* Barra superior: migas de pan + cambio rápido de asignatura + Pomodoro + eliminar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="group flex items-center gap-2 rounded-xl bg-surface px-3.5 py-2 text-sm font-medium text-muted transition hover:bg-surface-strong hover:text-ink"
-        >
-          <ArrowLeft size={16} className="transition group-hover:-translate-x-1" />
-          <span>Asignaturas</span>
-        </button>
+        <nav aria-label="Ruta actual" className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="group flex shrink-0 items-center gap-2 rounded-xl bg-surface px-3.5 py-2 text-sm font-medium text-muted transition hover:bg-surface-strong hover:text-ink"
+          >
+            <ArrowLeft size={16} className="transition group-hover:-translate-x-1" />
+            <span>Asignaturas</span>
+          </button>
+
+          {subjects.length > 1 && onSelectSubject && (
+            <>
+              <ChevronRight size={14} className="shrink-0 text-muted/70" aria-hidden />
+              <select
+                value={subject.id}
+                onChange={(e) => onSelectSubject(e.target.value)}
+                aria-label="Cambiar de asignatura"
+                title="Cambiar rápidamente a otra asignatura"
+                className="max-w-52 cursor-pointer truncate rounded-xl border border-line/70 bg-surface px-3 py-2 text-sm font-semibold text-ink outline-none transition hover:border-accent hover:bg-surface-strong focus:border-accent"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id} className="bg-surface-strong text-ink">
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+        </nav>
 
         <div className="flex items-center gap-2">
           <button
@@ -455,7 +486,6 @@ export default function SubjectDetail({
       {activeTab === 'topics' && (
         <TopicChecklist
           subject={subject}
-          exams={examsList}
           onUpdateTopics={(newTopics) => updateSubject(subject.id, { topics: newTopics })}
           onUpdateTargetVueltas={(target) => updateSubject(subject.id, { targetVueltas: target })}
         />
@@ -603,10 +633,8 @@ export default function SubjectDetail({
                         </label>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (confirm(`¿Eliminar el examen "${ex.title}"?`)) deleteReminder(ex.id)
-                          }}
-                          title="Eliminar examen"
+                          onClick={() => deleteReminder(ex.id)}
+                          title="Eliminar examen (se puede deshacer)"
                           aria-label={`Eliminar examen ${ex.title}`}
                           className="rounded-lg p-1 text-muted transition hover:text-red-400"
                         >

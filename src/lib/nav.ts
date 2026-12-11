@@ -10,14 +10,21 @@ import {
 } from 'lucide-react'
 
 export type PageId =
-  'home' | 'agenda' | 'pomodoro' | 'subjects' | 'notes' | 'motivation' | 'settings'
+  'home' | 'subjects' | 'notes' | 'agenda' | 'pomodoro' | 'motivation' | 'settings'
 
-export const NAV_ITEMS: { id: PageId; label: string; icon: LucideIcon }[] = [
-  { id: 'home', label: 'Inicio', icon: Home },
-  { id: 'agenda', label: 'Agenda', icon: CalendarDays },
-  { id: 'pomodoro', label: 'Pomodoro', icon: Timer },
-  { id: 'subjects', label: 'Asignaturas', icon: BookOpen },
-  { id: 'notes', label: 'Notas', icon: NotebookPen },
-  { id: 'motivation', label: 'Motivación', icon: Heart },
-  { id: 'settings', label: 'Ajustes', icon: Settings }
+export interface NavItem {
+  id: PageId
+  label: string
+  icon: LucideIcon
+  group: 'study' | 'extra'
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  { id: 'home', label: 'Inicio', icon: Home, group: 'study' },
+  { id: 'subjects', label: 'Asignaturas', icon: BookOpen, group: 'study' },
+  { id: 'notes', label: 'Notas', icon: NotebookPen, group: 'study' },
+  { id: 'agenda', label: 'Agenda', icon: CalendarDays, group: 'study' },
+  { id: 'pomodoro', label: 'Pomodoro', icon: Timer, group: 'study' },
+  { id: 'motivation', label: 'Motivación', icon: Heart, group: 'extra' },
+  { id: 'settings', label: 'Ajustes', icon: Settings, group: 'extra' }
 ]

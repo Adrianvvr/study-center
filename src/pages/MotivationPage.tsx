@@ -20,7 +20,9 @@ export default function MotivationPage(): React.JSX.Element {
 
   return (
     <div className="space-y-5 pb-16">
-      <h1 className="text-2xl font-semibold">Motivación</h1>
+      <div className="on-wallpaper px-3 py-2">
+        <h1 className="text-2xl font-semibold">Motivación</h1>
+      </div>
 
       <section className="glass relative overflow-hidden p-8">
         <QuoteIcon

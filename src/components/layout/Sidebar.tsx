@@ -168,30 +168,36 @@ export default function Sidebar({
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
         aria-label="Navegación principal"
       >
-        {NAV_ITEMS.map(({ id, label, icon: Icon }, i) => {
+        {NAV_ITEMS.map(({ id, label, icon: Icon, group }, i) => {
           const active = page === id
+          const showDivider = i > 0 && NAV_ITEMS[i - 1].group !== group
           return (
-            <button
-              key={id}
-              onClick={() => onNavigate(id)}
-              title={`${label} (Ctrl+${i + 1})`}
-              aria-label={label}
-              aria-keyshortcuts={`Control+${i + 1}`}
-              aria-current={active ? 'page' : undefined}
-              className={`relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                compact ? 'justify-center' : 'justify-center md:justify-start'
-              } ${active ? 'text-accent-strong' : 'text-muted hover:text-ink'}`}
-            >
-              {active && (
-                <motion.span
-                  layoutId="nav-active"
-                  className="absolute inset-0 rounded-xl bg-accent-soft"
-                  transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                />
+            <div key={id}>
+              {showDivider && (
+                <div role="separator" className="mx-2 my-2 h-px bg-line/60" aria-hidden="true" />
               )}
-              <Icon size={20} className="relative" />
-              {!compact && <span className="relative hidden md:inline">{label}</span>}
-            </button>
+              <button
+                type="button"
+                onClick={() => onNavigate(id)}
+                title={`${label} (Ctrl+${i + 1})`}
+                aria-label={label}
+                aria-keyshortcuts={`Control+${i + 1}`}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  compact ? 'justify-center' : 'justify-center md:justify-start'
+                } ${active ? 'text-accent-strong' : 'text-muted hover:text-ink'}`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="nav-active"
+                    className="absolute inset-0 rounded-xl bg-accent-soft"
+                    transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                  />
+                )}
+                <Icon size={20} className="relative" />
+                {!compact && <span className="relative hidden md:inline">{label}</span>}
+              </button>
+            </div>
           )
         })}
       </nav>

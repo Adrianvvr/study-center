@@ -106,6 +106,8 @@ export interface Settings {
   /** Fondo de la galería (id de tema) independiente del tema activo. null = el del tema */
   wallpaperId?: string | null
   layout: 'default' | 'compact' | 'focus'
+  /** Escala de tamaño de texto para confort de lectura */
+  fontScale?: 'normal' | 'large'
   /** Intensidad del velo sobre el fondo: nítido, equilibrado (por defecto) o lectura intensa */
   wallpaperVeil?: 'clear' | 'balanced' | 'strong'
   pomodoro: {
@@ -138,8 +140,6 @@ export interface Topic {
   /** Vueltas de repaso completadas */
   reviews?: number
   phases?: TopicPhases
-  /** Marcado manualmente como tema flojo o que requiere refuerzo prioritario */
-  weak?: boolean
 }
 
 export type StageKind = 'study' | 'review' | 'exams'
@@ -230,140 +230,6 @@ export interface StudySession {
   endedAt: string
 }
 
-/** ── Asistente de Estudio con IA ─────────────────────────────────────────── */
-
-export type AiProvider = 'gemini' | 'groq'
-
-export type AiQuickAction = 'explain' | 'keypoints' | 'challenge' | 'gaps'
-
-export type AiErrorCode =
-  | 'MISSING_API_KEY'
-  | 'RATE_LIMIT'
-  | 'AUTH_ERROR'
-  | 'NETWORK_ERROR'
-  | 'TIMEOUT'
-  | 'INVALID_JSON'
-  | 'EMPTY_CONTENT'
-  | 'PDF_EXTRACTION_ERROR'
-  | 'UNKNOWN_ERROR'
-
-export interface AiError {
-  code: AiErrorCode
-  message: string
-  retryAfterSeconds?: number
-  provider?: AiProvider
-}
-
-export type AiResult<T> =
-  | {
-      ok: true
-      data: T
-      provider: AiProvider
-      model: string
-      truncated?: boolean
-      extractedPages?: number
-    }
-  | {
-      ok: false
-      error: AiError
-    }
-
-export interface AiStatus {
-  configured: boolean
-  provider: AiProvider
-  model: string
-  hasGeminiKey: boolean
-  hasGroqKey: boolean
-}
-
-export interface AiChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-}
-
-export interface AiAskRequest {
-  sourceType: 'note' | 'pdf' | 'subject'
-  sourceTitle: string
-  subjectName?: string
-  /** Texto plano de los apuntes (notas) */
-  text?: string
-  /** Ruta local del PDF (se extrae y cachea en el Main Process) */
-  pdfPath?: string
-  /** Bytes de respaldo para PDFs antiguos de IndexedDB sin ruta local */
-  pdfBytes?: Uint8Array
-  /** Fragmento seleccionado por el usuario para enfocar la consulta */
-  selectedExcerpt?: string
-  /** Acción rápida de 1 clic opcional */
-  action?: AiQuickAction
-  /** Historial reciente de la conversación */
-  messages: AiChatMessage[]
-}
-
-export interface AiAskResponse {
-  answer: string
-}
-
-export interface ExtractSyllabusRequest {
-  subjectName?: string
-  pdfPath?: string
-  pdfBytes?: Uint8Array
-  text?: string
-}
-
-export interface ExtractSyllabusResponse {
-  topics: string[]
-}
-
-export interface ScheduleTopicInput {
-  id: string
-  title: string
-  weak: boolean
-  reviews: number
-  targetVueltas: number
-  phases: TopicPhases
-  progressPct: number
-}
-
-export interface ScheduleExamInput {
-  id: string
-  title: string
-  date: string
-  daysLeft: number
-}
-
-export interface PrioritizeScheduleRequest {
-  subjectName: string
-  todayIso: string
-  targetVueltas: number
-  topics: ScheduleTopicInput[]
-  exams: ScheduleExamInput[]
-}
-
-export interface PrioritizedTopic {
-  topicTitle: string
-  priority: 'alta' | 'media' | 'baja'
-  reason: string
-  recommendedAction: string
-}
-
-export interface SpacedReviewSession {
-  /** Fecha local YYYY-MM-DD */
-  date: string
-  dayLabel: string
-  topics: string[]
-  focus: string
-  estimatedMinutes: number
-  intervalLabel: string
-}
-
-export interface SpacedRepetitionPlan {
-  summary: string
-  examFocus: string
-  priorities: PrioritizedTopic[]
-  schedule: SpacedReviewSession[]
-  tips: string[]
-}
-
 export interface StoreSchema {
   settings: Settings
   notes: Note[]
@@ -414,9 +280,5 @@ export const IPC = {
   annLoad: 'pdf:ann-load',
   annSave: 'pdf:ann-save',
   annSaveSync: 'pdf:ann-save-sync',
-  annDelete: 'pdf:ann-delete',
-  aiStatus: 'ai:status',
-  aiAsk: 'ai:ask',
-  aiExtractSyllabus: 'ai:extract-syllabus',
-  aiPrioritizeSchedule: 'ai:prioritize-schedule'
+  annDelete: 'pdf:ann-delete'
 } as const

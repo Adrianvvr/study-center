@@ -45,13 +45,10 @@ export default function NotesPage({
 
   const remove = (): void => {
     if (!current) return
-    const { heading } = getNoteDisplay(current)
-    if (confirm(`¿Eliminar la nota "${heading}"?`)) {
-      const idx = visible.findIndex((x) => x.id === current.id)
-      const nextNote = visible[idx + 1] ?? visible[idx - 1] ?? null
-      deleteNote(current.id)
-      setSelectedId(nextNote?.id ?? null)
-    }
+    const idx = visible.findIndex((x) => x.id === current.id)
+    const nextNote = visible[idx + 1] ?? visible[idx - 1] ?? null
+    deleteNote(current.id)
+    setSelectedId(nextNote?.id ?? null)
   }
 
   return (

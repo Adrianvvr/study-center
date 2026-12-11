@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, Sparkles, X } from 'lucide-react'
 import { useData } from '../../context/DataContext'
+import { useDialogA11y } from '../../hooks/useDialogA11y'
 import { EXAM_ALERT_DAYS, isExamReminder, upcomingExams } from '../../lib/exams'
 import ReminderForm from './ReminderForm'
 import ReminderItem from './ReminderItem'
@@ -75,6 +76,8 @@ export default function RemindersWidget({
   onClose: () => void
 }): React.JSX.Element {
   const { reminders, addReminder, deleteReminder } = useData()
+  const drawerRef = useRef<HTMLElement>(null)
+  useDialogA11y(open, onClose, drawerRef)
 
   const { completedNonExams, sorted } = useMemo(() => {
     const compNonEx: typeof reminders = []
@@ -98,14 +101,17 @@ export default function RemindersWidget({
           {/* Clic fuera para cerrar (transparente: no oscurece la vista) */}
           <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
           <motion.aside
+            ref={drawerRef}
             key="reminders-drawer"
-            role="complementary"
+            role="dialog"
+            aria-modal="true"
             aria-label="Recordatorios y exámenes"
+            tabIndex={-1}
             initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 24 }}
             transition={{ duration: 0.18 }}
-            className="glass fixed top-3 right-3 bottom-3 z-50 flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl"
+            className="glass fixed top-3 right-3 bottom-3 z-50 flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
           >
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <Bell size={17} className="text-accent-strong" />
