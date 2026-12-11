@@ -1,6 +1,7 @@
 import { app, shell, BrowserWindow, screen, nativeImage } from 'electron'
 import { join } from 'path'
-import { mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { config as loadEnv } from 'dotenv'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import iconPng from '../../resources/icon.png?asset'
 import iconIco from '../../resources/icon.ico?asset'
@@ -10,6 +11,21 @@ import { dataDir } from './store'
 
 // Nombre oficial de la aplicación
 app.setName('Study Center')
+
+// Carga de variables de entorno (.env en raíz de proyecto o en userData para builds empaquetados)
+function loadAppEnv(): void {
+  const candidates = [
+    join(process.cwd(), '.env'),
+    join(app.getAppPath(), '.env'),
+    join(app.getPath('userData'), '.env')
+  ]
+  for (const envPath of candidates) {
+    if (existsSync(envPath)) {
+      loadEnv({ path: envPath, override: false })
+    }
+  }
+}
+loadAppEnv()
 
 interface WindowState {
   x?: number

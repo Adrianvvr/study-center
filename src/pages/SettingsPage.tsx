@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -6,6 +6,7 @@ import {
   FolderOpen,
   ImagePlus,
   Moon,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
@@ -21,6 +22,7 @@ import { localDateStr } from '../lib/dates'
 import { listAllDocs, loadAnnotations, restoreDocsMeta, saveAnnotations } from '../lib/pdfStore'
 import type {
   AgendaData,
+  AiStatus,
   Note,
   PdfAnnotations,
   PdfDocMeta,
@@ -48,6 +50,20 @@ export default function SettingsPage(): React.JSX.Element {
   const { settings, update, toggleTheme, replaceSettings } = useSettings()
   const { subjects, notes, reminders, sessions, agenda, resetForNewCourse, restoreBackupData } =
     useData()
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    window.api.ai
+      .status()
+      .then((s) => {
+        if (!cancelled) setAiStatus(s)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [dangerModalOpen, setDangerModalOpen] = useState(false)
   const [confirmStep, setConfirmStep] = useState<1 | 2>(1)
   const [deleteSubjectNotes, setDeleteSubjectNotes] = useState(true)
@@ -533,6 +549,47 @@ export default function SettingsPage(): React.JSX.Element {
             }`}
           >
             {backupNotice.text}
+          </p>
+        )}
+      </Card>
+
+      <Card title="Asistente de Estudio con IA">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
+              <Sparkles size={15} />
+            </span>
+            <div>
+              <p className="font-semibold text-ink">
+                {aiStatus
+                  ? `${aiStatus.provider === 'gemini' ? 'Google Gemini' : 'Groq'} · ${aiStatus.model}`
+                  : 'Comprobando configuración…'}
+              </p>
+              <p className="text-[11px] text-muted">
+                Todas las peticiones se ejecutan en el Main Process sin exponer tu API Key.
+              </p>
+            </div>
+          </div>
+
+          {aiStatus && (
+            <span
+              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                aiStatus.configured
+                  ? 'bg-emerald-500/15 text-emerald-400'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              {aiStatus.configured ? 'Clave detectada en .env' : 'Pendiente de API Key (.env)'}
+            </span>
+          )}
+        </div>
+
+        {aiStatus && !aiStatus.configured && (
+          <p className="rounded-xl border border-line bg-surface-strong/70 p-3 text-xs leading-relaxed text-muted">
+            Copia <code className="rounded bg-surface px-1 text-ink">.env.example</code> a{' '}
+            <code className="rounded bg-surface px-1 text-ink">.env</code> en la raíz del proyecto,
+            añade tu <code className="rounded bg-surface px-1 text-ink">GEMINI_API_KEY</code>{' '}
+            gratuita (Google AI Studio) y reinicia Study Center.
           </p>
         )}
       </Card>

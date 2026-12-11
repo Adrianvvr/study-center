@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import {
   BookOpen,
   FileText,
@@ -7,33 +8,72 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Sparkles,
   StickyNote,
   X
 } from 'lucide-react'
-import type { TopicPhases } from '../../../shared/types'
+import type { PdfDocMeta, TopicPhases } from '../../../shared/types'
 import type { FullSubject } from '../../../lib/subjects'
 import { topicCompletedUnits } from '../../../lib/subjects'
+import { getDocData } from '../../../lib/pdfStore'
 import { useData } from '../../../context/DataContext'
 import { usePomodoro, useRemaining } from '../../../context/PomodoroContext'
 import SubjectNotes from '../SubjectNotes'
+import AiAssistantPanel, { type AiContextSource } from '../../ai/AiAssistantPanel'
 
-export type CompanionTab = 'notes' | 'topics'
+export type CompanionTab = 'notes' | 'topics' | 'ai'
 
-/** Panel lateral junto al visor PDF: toma apuntes o marca el temario sin salir del documento. */
+/** Panel lateral junto al visor PDF: apuntes, temario o consultas rápidas con IA sin salir del documento. */
 export function StudyCompanion({
   subject,
+  activeDoc = null,
   tab,
   onTab,
   onClose
 }: {
   subject: FullSubject
+  activeDoc?: PdfDocMeta | null
   tab: CompanionTab
   onTab: (t: CompanionTab) => void
   onClose: () => void
 }): React.JSX.Element {
+  const { notes } = useData()
+
+  const aiSource = useMemo<AiContextSource>(() => {
+    if (activeDoc) {
+      return {
+        sourceType: 'pdf',
+        sourceId: activeDoc.id,
+        sourceTitle: activeDoc.name.replace(/\.pdf$/i, ''),
+        subjectId: subject.id,
+        subjectName: subject.name,
+        pdfPath: activeDoc.path,
+        loadPdfBytes: activeDoc.path ? undefined : () => getDocData(activeDoc)
+      }
+    }
+    return {
+      sourceType: 'subject',
+      sourceId: subject.id,
+      sourceTitle: `Apuntes de ${subject.name}`,
+      subjectId: subject.id,
+      subjectName: subject.name,
+      getText: () => {
+        const subjectNotes = notes.filter((n) => n.subjectId === subject.id)
+        const notesBlock = subjectNotes
+          .map((n) => `${n.title ? `## ${n.title}\n` : ''}${n.content}`)
+          .join('\n\n')
+        const topicsBlock =
+          subject.topics.length > 0
+            ? `Temario de la asignatura:\n${subject.topics.map((t, i) => `${i + 1}. ${t.title}`).join('\n')}`
+            : ''
+        return [topicsBlock, notesBlock].filter(Boolean).join('\n\n')
+      }
+    }
+  }, [activeDoc, subject, notes])
+
   return (
     <section
-      aria-label="Panel de estudio: apuntes y temario"
+      aria-label="Panel de estudio: apuntes, temario y asistente IA"
       className="flex h-full w-80 shrink-0 flex-col border-l border-line/60 bg-surface-strong/60 xl:w-96"
     >
       <header className="flex items-center gap-1 border-b border-line/60 p-2">
@@ -41,7 +81,8 @@ export function StudyCompanion({
           {(
             [
               { id: 'notes', label: 'Apuntes', icon: <StickyNote size={13} /> },
-              { id: 'topics', label: 'Temario', icon: <ListChecks size={13} /> }
+              { id: 'topics', label: 'Temario', icon: <ListChecks size={13} /> },
+              { id: 'ai', label: 'IA', icon: <Sparkles size={13} /> }
             ] as { id: CompanionTab; label: string; icon: React.ReactNode }[]
           ).map((t) => (
             <button
@@ -66,13 +107,19 @@ export function StudyCompanion({
           <X size={15} />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {tab === 'notes' ? (
-          <SubjectNotes subjectId={subject.id} />
-        ) : (
-          <CompanionTopics subject={subject} />
-        )}
-      </div>
+      {tab === 'ai' ? (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <AiAssistantPanel source={aiSource} />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {tab === 'notes' ? (
+            <SubjectNotes subjectId={subject.id} />
+          ) : (
+            <CompanionTopics subject={subject} />
+          )}
+        </div>
+      )}
     </section>
   )
 }

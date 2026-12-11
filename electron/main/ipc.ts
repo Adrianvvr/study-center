@@ -2,8 +2,20 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { basename, join, win32 } from 'path'
 import { promises as fs, mkdirSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
-import { IPC } from '../../src/shared/types'
+import {
+  IPC,
+  type AiAskRequest,
+  type ExtractSyllabusRequest,
+  type PrioritizeScheduleRequest
+} from '../../src/shared/types'
 import { dataDir, isStoreKey, readStore, writeStore, writeStoreSync } from './store'
+import {
+  askStudyAssistant,
+  extractSyllabusTopics,
+  getAiStatus,
+  prioritizeStudySchedule
+} from './aiService'
+import { extractPdfText } from './pdfText'
 
 const AUDIO_EXT = ['.mp3', '.ogg', '.wav', '.m4a', '.flac']
 
@@ -212,5 +224,110 @@ export function registerIpcHandlers(): void {
     } catch {
       return []
     }
+  })
+
+  // ── Asistente de Estudio con IA (todas las llamadas HTTP ocurren en Main Process) ──
+  const normalizeBytes = (raw: unknown): Uint8Array | undefined => {
+    if (raw instanceof Uint8Array) return raw
+    if (ArrayBuffer.isView(raw)) {
+      return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength)
+    }
+    return undefined
+  }
+
+  ipcMain.handle(IPC.aiStatus, () => getAiStatus())
+
+  ipcMain.handle(IPC.aiAsk, async (_e, rawReq: unknown) => {
+    if (!rawReq || typeof rawReq !== 'object') {
+      return {
+        ok: false,
+        error: { code: 'EMPTY_CONTENT', message: 'Solicitud inválida para consultar a la IA.' }
+      }
+    }
+    const req = rawReq as AiAskRequest
+    let content = typeof req.text === 'string' ? req.text : ''
+    let extractedPages: number | undefined
+
+    if (req.sourceType === 'pdf' && (req.pdfPath || req.pdfBytes)) {
+      try {
+        const pdfPath = req.pdfPath ? assertPdf(req.pdfPath) : undefined
+        const extracted = await extractPdfText({ pdfPath, pdfBytes: normalizeBytes(req.pdfBytes) })
+        content = extracted.text
+        extractedPages = extracted.pages
+        if (content.trim().length < 20 && !req.selectedExcerpt?.trim()) {
+          return {
+            ok: false,
+            error: {
+              code: 'PDF_EXTRACTION_ERROR',
+              message:
+                'Este PDF apenas contiene texto seleccionable (puede estar escaneado como imagen).'
+            }
+          }
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: {
+            code: 'PDF_EXTRACTION_ERROR',
+            message:
+              err instanceof Error
+                ? `No se pudo leer el texto del PDF: ${err.message}`
+                : 'No se pudo extraer el texto del PDF.'
+          }
+        }
+      }
+    }
+
+    return askStudyAssistant({
+      sourceTitle: req.sourceTitle,
+      subjectName: req.subjectName,
+      content,
+      selectedExcerpt: req.selectedExcerpt,
+      action: req.action,
+      messages: Array.isArray(req.messages) ? req.messages : [],
+      extractedPages
+    })
+  })
+
+  ipcMain.handle(IPC.aiExtractSyllabus, async (_e, rawReq: unknown) => {
+    if (!rawReq || typeof rawReq !== 'object') {
+      return {
+        ok: false,
+        error: { code: 'EMPTY_CONTENT', message: 'Solicitud inválida para extraer el temario.' }
+      }
+    }
+    const req = rawReq as ExtractSyllabusRequest
+    let content = typeof req.text === 'string' ? req.text : ''
+
+    if (req.pdfPath || req.pdfBytes) {
+      try {
+        const pdfPath = req.pdfPath ? assertPdf(req.pdfPath) : undefined
+        const extracted = await extractPdfText({ pdfPath, pdfBytes: normalizeBytes(req.pdfBytes) })
+        content = extracted.text
+      } catch (err) {
+        return {
+          ok: false,
+          error: {
+            code: 'PDF_EXTRACTION_ERROR',
+            message:
+              err instanceof Error
+                ? `No se pudo leer el PDF: ${err.message}`
+                : 'No se pudo extraer el texto del PDF.'
+          }
+        }
+      }
+    }
+
+    return extractSyllabusTopics({ subjectName: req.subjectName, content })
+  })
+
+  ipcMain.handle(IPC.aiPrioritizeSchedule, async (_e, rawReq: unknown) => {
+    if (!rawReq || typeof rawReq !== 'object') {
+      return {
+        ok: false,
+        error: { code: 'EMPTY_CONTENT', message: 'Solicitud inválida para priorizar el estudio.' }
+      }
+    }
+    return prioritizeStudySchedule(rawReq as PrioritizeScheduleRequest)
   })
 }

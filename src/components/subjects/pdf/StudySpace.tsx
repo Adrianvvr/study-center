@@ -8,6 +8,7 @@ import {
   PanelLeftOpen,
   Pencil,
   Search,
+  Sparkles,
   StickyNote,
   Trash2,
   TriangleAlert,
@@ -48,7 +49,7 @@ export default function StudySpace({
   const [companion, setCompanion] = useState<CompanionTab | null>(() => {
     try {
       const v = localStorage.getItem(COMPANION_KEY)
-      return v === 'notes' || v === 'topics' ? v : null
+      return v === 'notes' || v === 'topics' || v === 'ai' ? v : null
     } catch {
       return null
     }
@@ -89,6 +90,18 @@ export default function StudySpace({
     },
     [subjectId]
   )
+
+  const openAiForPdf = (d: PdfDocMeta): void => {
+    setMenuId(null)
+    select(d.id)
+    setLastCompanion('ai')
+    setCompanion('ai')
+    try {
+      localStorage.setItem(COMPANION_KEY, 'ai')
+    } catch {
+      /* ignore */
+    }
+  }
 
   const refresh = useCallback(async (): Promise<PdfDocMeta[]> => {
     const list = await listDocs(subjectId)
@@ -506,8 +519,18 @@ export default function StudySpace({
                         <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
                         <div
                           role="menu"
-                          className="absolute top-full right-1 z-20 mt-1 w-40 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
+                          className="absolute top-full right-1 z-20 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
                         >
+                          {!isMissing && (
+                            <button
+                              role="menuitem"
+                              type="button"
+                              onClick={() => openAiForPdf(d)}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-accent-soft"
+                            >
+                              <Sparkles size={13} /> Consultar con IA
+                            </button>
+                          )}
                           <button
                             role="menuitem"
                             type="button"
@@ -609,10 +632,11 @@ export default function StudySpace({
           )}
         </main>
 
-        {/* ── Panel lateral opcional: Apuntes / Temario sin salir del PDF ── */}
+        {/* ── Panel lateral opcional: Apuntes / Temario / IA sin salir del PDF ── */}
         {companion && (
           <StudyCompanion
             subject={subject}
+            activeDoc={active && !missing.has(active.id) ? active : null}
             tab={companion}
             onTab={(t) => {
               setLastCompanion(t)
@@ -627,7 +651,7 @@ export default function StudySpace({
           />
         )}
 
-        {/* Raíl derecho compacto: abrir Apuntes/Temario + reloj en pantalla completa */}
+        {/* Raíl derecho compacto: abrir Apuntes / Temario / IA + reloj en pantalla completa */}
         <div className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-l border-line/60 bg-surface-strong/40 p-1.5">
           <button
             type="button"
@@ -657,6 +681,20 @@ export default function StudySpace({
           >
             <ListChecks size={16} />
           </button>
+          <button
+            type="button"
+            onClick={() => toggleCompanion('ai')}
+            aria-pressed={companion === 'ai'}
+            title="Consultas rápidas con IA sobre este documento"
+            aria-label="Asistente IA junto al PDF"
+            className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${
+              companion === 'ai'
+                ? 'bg-accent text-bg shadow-xs'
+                : 'text-muted hover:bg-accent-soft hover:text-ink'
+            }`}
+          >
+            <Sparkles size={16} />
+          </button>
           {expanded && (
             <div className="mt-auto w-full">
               <RailPomodoro />
@@ -664,7 +702,11 @@ export default function StudySpace({
           )}
           {!expanded && companion === null && (
             <span className="mt-auto text-[9px] font-medium text-muted [writing-mode:vertical-rl]">
-              {lastCompanion === 'notes' ? 'Apuntes' : 'Temario'}
+              {lastCompanion === 'notes'
+                ? 'Apuntes'
+                : lastCompanion === 'topics'
+                  ? 'Temario'
+                  : 'Asistente IA'}
             </span>
           )}
         </div>

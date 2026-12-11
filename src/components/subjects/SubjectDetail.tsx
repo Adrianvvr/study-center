@@ -455,6 +455,7 @@ export default function SubjectDetail({
       {activeTab === 'topics' && (
         <TopicChecklist
           subject={subject}
+          exams={examsList}
           onUpdateTopics={(newTopics) => updateSubject(subject.id, { topics: newTopics })}
           onUpdateTargetVueltas={(target) => updateSubject(subject.id, { targetVueltas: target })}
         />
