@@ -14,6 +14,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Pomodoro',
     items: [
       { keys: ['Espacio'], label: 'Iniciar / pausar' },
+      { keys: ['Ctrl', 'Shift', 'P'], label: 'Abrir / cerrar panel rápido sin salir' },
       { keys: ['Alt', 'R'], label: 'Reiniciar fase' },
       { keys: ['Alt', 'S'], label: 'Saltar fase' }
     ]

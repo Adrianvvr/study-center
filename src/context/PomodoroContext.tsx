@@ -78,6 +78,11 @@ interface PomodoroCtx {
   setPhase: (p: Phase) => void
   /** Guarda los minutos completos estudiados hasta ahora en la sesión actual y reinicia el contador */
   logElapsedStudy: () => number
+  /** Panel rápido superpuesto de Pomodoro (accesible sin salir ni recargar la vista actual) */
+  panelOpen: boolean
+  openPanel: () => void
+  closePanel: () => void
+  togglePanel: () => void
 }
 
 const Ctx = createContext<PomodoroCtx | null>(null)
@@ -127,6 +132,11 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
   )
   const [rewardId, setRewardId] = useState(0)
   const [rewardVisible, setRewardVisible] = useState(false)
+  const [panelOpen, setPanelOpen] = useState(false)
+
+  const openPanel = useCallback(() => setPanelOpen(true), [])
+  const closePanel = useCallback(() => setPanelOpen(false), [])
+  const togglePanel = useCallback(() => setPanelOpen((o) => !o), [])
 
   const total =
     (phase === 'study'
@@ -324,7 +334,11 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
       reset,
       skip,
       setPhase,
-      logElapsedStudy
+      logElapsedStudy,
+      panelOpen,
+      openPanel,
+      closePanel,
+      togglePanel
     }),
     [
       phase,
@@ -340,7 +354,11 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
       reset,
       skip,
       setPhase,
-      logElapsedStudy
+      logElapsedStudy,
+      panelOpen,
+      openPanel,
+      closePanel,
+      togglePanel
     ]
   )
   return (

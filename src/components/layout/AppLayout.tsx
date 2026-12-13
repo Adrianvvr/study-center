@@ -13,6 +13,7 @@ import { usePomodoro } from '../../context/PomodoroContext'
 import ShortcutsModal from './ShortcutsModal'
 import HomePage from '../../pages/HomePage'
 import RewardOverlay from '../pomodoro/RewardOverlay'
+import PomodoroDrawer, { FloatingPomodoroPill } from '../pomodoro/PomodoroDrawer'
 import ErrorBoundary from '../ui/ErrorBoundary'
 import CommandPalette, { type SubjectOpenOpts } from './CommandPalette'
 
@@ -138,7 +139,9 @@ export default function AppLayout(): React.JSX.Element {
   }
 
   const navigate = (nextPage: PageId): void => {
-    if (nextPage === 'notes') {
+    if (nextPage === 'pomodoro') {
+      pomo.closePanel()
+    } else if (nextPage === 'notes') {
       setNotesNav((prev) => ({ seq: prev.seq + 1, noteId: null, subjectId: null }))
     } else if (nextPage === 'subjects') {
       setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId: null }))
@@ -146,19 +149,38 @@ export default function AppLayout(): React.JSX.Element {
     setPage(nextPage)
   }
 
+  const toggleReminders = (): void => {
+    setRemindersOpen((o) => {
+      if (!o) pomo.closePanel()
+      return !o
+    })
+  }
+
+  const togglePomodoroPanel = (): void => {
+    if (page === 'pomodoro') return
+    if (!pomo.panelOpen) setRemindersOpen(false)
+    pomo.togglePanel()
+  }
+
   useGlobalShortcuts({
     togglePomodoro: () => (pomo.running ? pomo.pause() : pomo.start()),
     resetPomodoro: pomo.reset,
     skipPomodoro: pomo.skip,
+    togglePomodoroPanel,
+    isPomodoroPanelOpen: () => pomo.panelOpen,
     goToPage: (i) => NAV_ITEMS[i] && navigate(NAV_ITEMS[i].id),
     toggleFocus: () => setFocus(!focus),
     toggleTheme,
     toggleHelp: () => setHelpOpen((o) => !o),
     openSearch: () => setSearchOpen(true),
-    toggleReminders: () => !focus && setRemindersOpen((o) => !o),
+    toggleReminders: () => !focus && toggleReminders(),
     escape: () => {
       if (helpOpen) {
         setHelpOpen(false)
+        return true
+      }
+      if (pomo.panelOpen) {
+        pomo.closePanel()
         return true
       }
       if (remindersOpen) {
@@ -197,7 +219,9 @@ export default function AppLayout(): React.JSX.Element {
           onHelp={() => setHelpOpen(true)}
           onSearch={() => setSearchOpen(true)}
           remindersOpen={remindersOpen}
-          onToggleReminders={() => setRemindersOpen((o) => !o)}
+          onToggleReminders={toggleReminders}
+          pomodoroOpen={pomo.panelOpen && page !== 'pomodoro'}
+          onTogglePomodoroPanel={togglePomodoroPanel}
         />
       )}
       <main
@@ -243,16 +267,27 @@ export default function AppLayout(): React.JSX.Element {
           </motion.div>
         </AnimatePresence>
         {focus && (
-          <button
-            onClick={() => setFocus(false)}
-            title="Salir del modo concentración (Esc o Ctrl+Shift+F)"
-            className="glass fixed top-4 right-4 z-40 px-3 py-1.5 text-xs font-medium text-accent-strong opacity-80 shadow-xs transition-opacity hover:opacity-100 focus-visible:opacity-100"
-          >
-            Salir de concentración (Esc)
-          </button>
+          <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
+            {page !== 'pomodoro' && <FloatingPomodoroPill />}
+            <button
+              onClick={() => setFocus(false)}
+              title="Salir del modo concentración (Esc o Ctrl+Shift+F)"
+              className="glass px-3 py-1.5 text-xs font-medium text-accent-strong opacity-80 shadow-xs transition-opacity hover:opacity-100 focus-visible:opacity-100"
+            >
+              Salir de concentración (Esc)
+            </button>
+          </div>
         )}
       </main>
       {!focus && <RemindersWidget open={remindersOpen} onClose={() => setRemindersOpen(false)} />}
+      <PomodoroDrawer
+        open={pomo.panelOpen && page !== 'pomodoro'}
+        onClose={pomo.closePanel}
+        onOpenFullPage={() => {
+          pomo.closePanel()
+          navigate('pomodoro')
+        }}
+      />
       <AnimatePresence>
         {undoItem && (
           <motion.div
@@ -290,7 +325,8 @@ export default function AppLayout(): React.JSX.Element {
         onNavigate={navigate}
         onOpenSubject={openSubject}
         onOpenNotes={openNotes}
-        onToggleReminders={() => setRemindersOpen((o) => !o)}
+        onToggleReminders={toggleReminders}
+        onTogglePomodoroPanel={togglePomodoroPanel}
         onToggleFocus={() => setFocus(true)}
       />
       <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />

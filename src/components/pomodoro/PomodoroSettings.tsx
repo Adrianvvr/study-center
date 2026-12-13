@@ -17,7 +17,11 @@ const PRESETS: { label: string; study: number; short: number; long: number; cycl
   { label: 'Intensivo 90/15', study: 90, short: 15, long: 30, cycles: 2 }
 ]
 
-export default function PomodoroSettings(): React.JSX.Element {
+export default function PomodoroSettings({
+  compact = false
+}: {
+  compact?: boolean
+}): React.JSX.Element {
   const { settings, updatePomodoro } = useSettings()
   const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({})
 
@@ -36,9 +40,9 @@ export default function PomodoroSettings(): React.JSX.Element {
   }
 
   return (
-    <section className="glass space-y-4 p-6">
+    <section className={compact ? 'space-y-3' : 'glass space-y-4 p-6'}>
       <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-muted">Personalizar</h2>
+        {!compact && <h2 className="text-sm font-semibold text-muted">Personalizar</h2>}
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((p) => {
             const active =
@@ -73,9 +77,12 @@ export default function PomodoroSettings(): React.JSX.Element {
       {FIELDS.map((f) => {
         const displayVal = drafts[f.key] ?? String(settings.pomodoro[f.key])
         return (
-          <label key={f.key} className="flex items-center justify-between gap-4 text-sm">
+          <label
+            key={f.key}
+            className={`flex items-center justify-between gap-3 ${compact ? 'text-xs' : 'text-sm'}`}
+          >
             <span>{f.label}</span>
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-1.5">
               <input
                 type="number"
                 min={f.min}
@@ -105,9 +112,11 @@ export default function PomodoroSettings(): React.JSX.Element {
                     e.currentTarget.blur()
                   }
                 }}
-                className="w-20 rounded-lg border border-line bg-surface-strong px-2 py-1 text-center outline-none focus:border-accent"
+                className={`rounded-lg border border-line bg-surface-strong px-2 py-1 text-center outline-none focus:border-accent ${
+                  compact ? 'w-16 text-xs' : 'w-20'
+                }`}
               />
-              <span className="w-8 text-xs text-muted">{f.unit}</span>
+              <span className="w-7 text-xs text-muted">{f.unit}</span>
             </span>
           </label>
         )

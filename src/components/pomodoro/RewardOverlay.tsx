@@ -52,7 +52,7 @@ export default function RewardOverlay(): React.JSX.Element {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={dismissReward}
-          className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-bg/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[65] flex cursor-pointer items-center justify-center bg-bg/70 backdrop-blur-sm"
         >
           {particles.map(({ i, x, y, rotate, size, Icon, delay }) => (
             <motion.span

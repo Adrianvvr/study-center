@@ -5,6 +5,8 @@ export interface ShortcutActions {
   togglePomodoro: () => void
   resetPomodoro: () => void
   skipPomodoro: () => void
+  togglePomodoroPanel: () => void
+  isPomodoroPanelOpen?: () => boolean
   goToPage: (index: number) => void
   toggleFocus: () => void
   toggleTheme: () => void
@@ -75,6 +77,11 @@ export function useGlobalShortcuts(actions: ShortcutActions): void {
         e.preventDefault()
         if (isDialogOpen()) return
         return a.toggleReminders()
+      }
+      if (mod && e.shiftKey && key === 'p') {
+        e.preventDefault()
+        if (isDialogOpen() && !a.isPomodoroPanelOpen?.()) return
+        return a.togglePomodoroPanel()
       }
       if (mod && !e.shiftKey && !e.altKey && /^[1-7]$/.test(e.key)) {
         e.preventDefault()

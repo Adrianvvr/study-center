@@ -197,26 +197,55 @@ function CompanionTopics({ subject }: { subject: FullSubject }): React.JSX.Eleme
   )
 }
 
-/** Mini reloj Pomodoro en el raíl: el tiempo siempre a la vista, incluso en pantalla completa. */
+/** Mini reloj Pomodoro en el raíl del visor PDF: siempre a la vista y abre el panel completo sin salir del documento. */
 export function RailPomodoro(): React.JSX.Element {
-  const { running, start, pause, phase } = usePomodoro()
+  const { running, start, pause, phase, total, panelOpen, togglePanel } = usePomodoro()
   const remaining = useRemaining()
+  const activeOrPaused = running || remaining < total - 0.5
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
   const ss = String(Math.floor(remaining % 60)).padStart(2, '0')
+  const phaseLabel = phase === 'study' ? 'Estudio' : 'Descanso'
+
   return (
-    <button
-      type="button"
-      onClick={running ? pause : start}
-      title={`${phase === 'study' ? 'Estudio' : 'Descanso'} ${mm}:${ss} · ${running ? 'pausar' : 'iniciar'}`}
-      aria-label={`Pomodoro ${mm}:${ss}. ${running ? 'Pausar' : 'Iniciar'}`}
-      className={`flex w-full flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold tabular-nums transition ${
-        running
-          ? 'bg-accent text-bg'
-          : 'bg-accent-soft text-accent-strong hover:bg-accent hover:text-bg'
+    <div
+      className={`flex w-full flex-col items-center gap-1 rounded-xl border p-1 transition ${
+        panelOpen
+          ? 'border-accent bg-accent-soft/90 ring-1 ring-accent/60'
+          : running
+            ? 'border-accent/60 bg-accent-soft/80'
+            : activeOrPaused
+              ? 'border-line bg-surface-strong/80'
+              : 'border-line/60 bg-surface/60'
       }`}
     >
-      {running ? <Pause size={12} /> : <Play size={12} />}
-      {mm}:{ss}
-    </button>
+      <button
+        type="button"
+        onClick={togglePanel}
+        aria-expanded={panelOpen}
+        aria-label={`Abrir panel de Pomodoro. ${phaseLabel} ${mm}:${ss}`}
+        title={`${phaseLabel} ${mm}:${ss} · clic para abrir controles Pomodoro sin salir del PDF (Ctrl+Mayús+P)`}
+        className="flex w-full flex-col items-center gap-0.5 rounded-md py-1 text-[9px] font-bold text-ink tabular-nums transition hover:bg-accent-soft"
+      >
+        <span
+          className={`h-1.5 w-1.5 rounded-full ${running ? 'animate-pulse bg-accent' : 'bg-muted/70'}`}
+        />
+        <span>
+          {mm}:{ss}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={running ? pause : start}
+        title={running ? 'Pausar Pomodoro (Espacio)' : 'Iniciar Pomodoro (Espacio)'}
+        aria-label={running ? 'Pausar Pomodoro' : 'Iniciar Pomodoro'}
+        className={`flex h-6 w-6 items-center justify-center rounded-md transition ${
+          running
+            ? 'bg-accent text-bg shadow-2xs'
+            : 'bg-accent-soft text-accent-strong hover:bg-accent hover:text-bg'
+        }`}
+      >
+        {running ? <Pause size={11} /> : <Play size={11} />}
+      </button>
+    </div>
   )
 }

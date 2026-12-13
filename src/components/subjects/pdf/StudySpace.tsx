@@ -20,6 +20,7 @@ import type { FullSubject } from '../../../lib/subjects'
 import { addDocByPath, deleteDoc, listAllDocs, listDocs, updateDoc } from '../../../lib/pdfStore'
 import ErrorBoundary from '../../ui/ErrorBoundary'
 import { useConfirm } from '../../ui/ConfirmProvider'
+import { isDialogOpen } from '../../../hooks/useDialogA11y'
 import { RailPomodoro, StudyCompanion, type CompanionTab } from './StudyCompanion'
 
 // pdf.js es pesado: solo se descarga al abrir un documento
@@ -171,6 +172,7 @@ export default function StudySpace({
     if (!expanded && !menuId) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
+      if (isDialogOpen()) return
       if (menuId) {
         e.stopPropagation()
         setMenuId(null)
@@ -739,16 +741,14 @@ export default function StudySpace({
           >
             <ListChecks size={16} />
           </button>
-          {expanded && (
-            <div className="mt-auto w-full">
-              <RailPomodoro />
-            </div>
-          )}
           {!expanded && companion === null && (
-            <span className="mt-auto text-[9px] font-medium text-muted [writing-mode:vertical-rl]">
+            <span className="my-auto text-[9px] font-medium text-muted [writing-mode:vertical-rl]">
               {lastCompanion === 'notes' ? 'Apuntes' : 'Temario'}
             </span>
           )}
+          <div className="mt-auto w-full">
+            <RailPomodoro />
+          </div>
         </div>
 
         {/* Indicador de arrastrar y soltar */}

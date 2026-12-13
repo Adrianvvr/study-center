@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   Maximize2,
+  Timer,
   type LucideIcon
 } from 'lucide-react'
 import type { PdfDocMeta } from '../../shared/types'
@@ -57,6 +58,7 @@ export default function CommandPalette({
   onOpenSubject,
   onOpenNotes,
   onToggleReminders,
+  onTogglePomodoroPanel,
   onToggleFocus
 }: {
   open: boolean
@@ -65,6 +67,7 @@ export default function CommandPalette({
   onOpenSubject: (subjectId: string, opts?: SubjectOpenOpts) => void
   onOpenNotes: (opts?: { noteId?: string; subjectId?: string }) => void
   onToggleReminders: () => void
+  onTogglePomodoroPanel: () => void
   onToggleFocus: () => void
 }): React.JSX.Element {
   const { subjects, notes, reminders, addNote } = useData()
@@ -103,6 +106,15 @@ export default function CommandPalette({
       icon: pomo.running ? Pause : Play,
       showEmpty: true,
       run: close(() => (pomo.running ? pomo.pause() : pomo.start()))
+    })
+    list.push({
+      id: 'a-pomo-panel',
+      group: 'Acciones',
+      label: 'Abrir panel rápido de Pomodoro',
+      hint: 'Sin salir',
+      icon: Timer,
+      showEmpty: pomo.running,
+      run: close(onTogglePomodoroPanel)
     })
     list.push({
       id: 'a-note',
@@ -221,6 +233,7 @@ export default function CommandPalette({
     onOpenSubject,
     onOpenNotes,
     onToggleReminders,
+    onTogglePomodoroPanel,
     onToggleFocus,
     toggleTheme
   ])

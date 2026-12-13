@@ -14,18 +14,24 @@ interface Props {
   onSearch: () => void
   remindersOpen: boolean
   onToggleReminders: () => void
+  pomodoroOpen: boolean
+  onTogglePomodoroPanel: () => void
 }
 
 /**
- * Mini control de Pomodoro aislado en su propio componente para que el tick (4x/s)
+ * Mini control de Pomodoro aislado en su propio componente para que el tick (1x/s)
  * solo repinte este bloque y nunca el resto de la barra lateral.
  */
 function SidebarPomodoro({
   compact,
-  onOpenPomodoro
+  isPomodoroPage,
+  panelOpen,
+  onTogglePanel
 }: {
   compact: boolean
-  onOpenPomodoro: () => void
+  isPomodoroPage: boolean
+  panelOpen: boolean
+  onTogglePanel: () => void
 }): React.JSX.Element {
   const { phase, running, total, subjectId, start, pause } = usePomodoro()
   const remaining = useRemaining()
@@ -40,11 +46,13 @@ function SidebarPomodoro({
   return (
     <div
       className={`mt-auto rounded-xl border transition ${
-        running
-          ? 'border-accent/60 bg-accent-soft/80 shadow-xs'
-          : activeOrPaused
-            ? 'border-line bg-surface-strong/75'
-            : 'border-line/60 bg-surface/50 hover:border-line'
+        panelOpen
+          ? 'border-accent bg-accent-soft/90 ring-1 ring-accent/60 shadow-xs'
+          : running
+            ? 'border-accent/60 bg-accent-soft/80 shadow-xs'
+            : activeOrPaused
+              ? 'border-line bg-surface-strong/75'
+              : 'border-line/60 bg-surface/50 hover:border-line'
       } ${compact ? 'p-1' : 'p-1 md:p-1.5'}`}
     >
       <div
@@ -70,9 +78,15 @@ function SidebarPomodoro({
 
         <button
           type="button"
-          onClick={onOpenPomodoro}
-          aria-label={`Abrir Pomodoro. ${phaseLabel}, quedan ${mm}:${ss}${subject ? `, ${subject.name}` : ''}`}
-          title={`${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''} (clic para abrir Pomodoro)`}
+          onClick={onTogglePanel}
+          aria-expanded={isPomodoroPage ? undefined : panelOpen}
+          aria-keyshortcuts="Control+Shift+P"
+          aria-label={`Abrir panel de Pomodoro. ${phaseLabel}, quedan ${mm}:${ss}${subject ? `, ${subject.name}` : ''}`}
+          title={
+            isPomodoroPage
+              ? `${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''}`
+              : `${phaseLabel}: ${mm}:${ss}${subject ? ` · ${subject.name}` : ''} (clic para abrir panel rápido sin salir · Ctrl+Mayús+P)`
+          }
           className={`flex min-w-0 items-center gap-1 rounded-lg py-0.5 text-left transition hover:bg-accent-soft/60 ${
             compact
               ? 'w-full justify-center px-0.5'
@@ -115,7 +129,9 @@ export default function Sidebar({
   onHelp,
   onSearch,
   remindersOpen,
-  onToggleReminders
+  onToggleReminders,
+  pomodoroOpen,
+  onTogglePomodoroPanel
 }: Props): React.JSX.Element {
   const compact = useSettings().settings.layout === 'compact'
   const row = `flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:text-ink ${
@@ -204,7 +220,12 @@ export default function Sidebar({
 
       <div className="mt-auto w-full space-y-1.5">
         <RemindersTrigger compact={compact} open={remindersOpen} onToggle={onToggleReminders} />
-        <SidebarPomodoro compact={compact} onOpenPomodoro={() => onNavigate('pomodoro')} />
+        <SidebarPomodoro
+          compact={compact}
+          isPomodoroPage={page === 'pomodoro'}
+          panelOpen={pomodoroOpen}
+          onTogglePanel={onTogglePomodoroPanel}
+        />
 
         <button
           onClick={onHelp}
