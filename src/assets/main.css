@@ -177,6 +177,16 @@ button:disabled {
   color: var(--text);
 }
 
+/* Aislamiento de pintado para filas de listas largas con scroll (sin cambios visuales) */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+.cv-topic {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 116px;
+}
+
 /* Contenido visual limpio de las notas (sin sintaxis técnica) */
 .note-rich {
   font-family: var(--font-sans);

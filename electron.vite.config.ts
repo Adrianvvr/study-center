@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   main: {
     build: {
+      minify: true,
+      sourcemap: false,
       rollupOptions: {
         input: {
           index: resolve('electron/main/index.ts')
@@ -15,6 +17,8 @@ export default defineConfig({
   },
   preload: {
     build: {
+      minify: true,
+      sourcemap: false,
       rollupOptions: {
         input: {
           index: resolve('electron/preload/index.ts')
@@ -25,6 +29,11 @@ export default defineConfig({
   renderer: {
     root: resolve('src'),
     build: {
+      minify: true,
+      cssMinify: true,
+      sourcemap: false,
+      target: 'esnext',
+      modulePreload: { polyfill: false },
       rollupOptions: {
         input: {
           index: resolve('src/index.html')

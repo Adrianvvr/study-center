@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Check,
@@ -12,7 +12,7 @@ import {
   Timer,
   X
 } from 'lucide-react'
-import { useData } from '../../context/DataContext'
+import { useSubjects } from '../../context/DataContext'
 import { usePomodoro, useRemaining, type Phase } from '../../context/PomodoroContext'
 import { useSettings } from '../../context/SettingsContext'
 import { useDialogA11y } from '../../hooks/useDialogA11y'
@@ -47,7 +47,7 @@ function PomodoroDrawerBody(): React.JSX.Element {
     logElapsedStudy
   } = usePomodoro()
   const remaining = useRemaining()
-  const { subjects } = useData()
+  const subjects = useSubjects()
   const cfg = useSettings().settings.pomodoro
   const [savedMinNotice, setSavedMinNotice] = useState<number | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -220,7 +220,7 @@ function PomodoroDrawerBody(): React.JSX.Element {
  * Panel lateral superpuesto de Pomodoro. Permite ver, controlar y ajustar el reloj
  * desde cualquier página (incluidos PDFs y modo pantalla completa) sin desmontar ni recargar nada.
  */
-export default function PomodoroDrawer({
+const PomodoroDrawer = memo(function PomodoroDrawer({
   open,
   onClose,
   onOpenFullPage
@@ -296,16 +296,18 @@ export default function PomodoroDrawer({
       )}
     </AnimatePresence>
   )
-}
+})
+
+export default PomodoroDrawer
 
 /**
  * Pastilla flotante de Pomodoro para el modo concentración (cuando la barra lateral está oculta).
  * Aislada en su propio componente para que el tick solo repinte esta pastilla.
  */
-export function FloatingPomodoroPill(): React.JSX.Element {
+export const FloatingPomodoroPill = memo(function FloatingPomodoroPill(): React.JSX.Element {
   const { phase, running, total, subjectId, start, pause, panelOpen, togglePanel } = usePomodoro()
   const remaining = useRemaining()
-  const { subjects } = useData()
+  const subjects = useSubjects()
 
   const activeOrPaused = running || remaining < total - 0.5
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
@@ -356,4 +358,4 @@ export function FloatingPomodoroPill(): React.JSX.Element {
       </button>
     </div>
   )
-}
+})

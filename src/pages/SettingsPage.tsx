@@ -2,22 +2,36 @@ import { useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
+  Cloud,
+  CloudOff,
   Download,
   FolderOpen,
+  HardDrive,
   ImagePlus,
+  LogOut,
   Moon,
+  RefreshCw,
   Sun,
   Trash2,
   Upload,
   X
 } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
-import { useData } from '../context/DataContext'
+import { useSync } from '../context/SyncContext'
+import {
+  useAgenda,
+  useDataActions,
+  useNotes,
+  useReminders,
+  useSessions,
+  useSubjects
+} from '../context/DataContext'
 import { useDialogA11y } from '../hooks/useDialogA11y'
 import { useConfirm } from '../components/ui/ConfirmProvider'
 import ShortcutsList from '../components/layout/ShortcutsList'
 import { PALETTES } from '../lib/palettes'
-import { THEMES, getThemeImage } from '../lib/themes'
+import { THEMES, getThemeImage, getThemeThumb } from '../lib/themes'
 import { localDateStr } from '../lib/dates'
 import { listAllDocs, loadAnnotations, restoreDocsMeta, saveAnnotations } from '../lib/pdfStore'
 import type {
@@ -44,11 +58,19 @@ const VEILS: { id: NonNullable<Settings['wallpaperVeil']>; label: string }[] = [
 ]
 
 const MAX_WALLPAPER = 4 * 1024 * 1024
+const THEMES_WITH_IMAGE = THEMES.filter((t) => getThemeImage(t.id))
 
 export default function SettingsPage(): React.JSX.Element {
+  const { user, signOut, updateDisplayName, isCloudConfigured } = useAuth()
+  const { status: syncStatus, lastSyncedAt, pendingChanges, errorMessage, syncNow } = useSync()
   const { settings, update, toggleTheme, replaceSettings } = useSettings()
-  const { subjects, notes, reminders, sessions, agenda, resetForNewCourse, restoreBackupData } =
-    useData()
+  const [nameFeedback, setNameFeedback] = useState<string | null>(null)
+  const subjects = useSubjects()
+  const notes = useNotes()
+  const reminders = useReminders()
+  const sessions = useSessions()
+  const agenda = useAgenda()
+  const { resetForNewCourse, restoreBackupData } = useDataActions()
   const askConfirm = useConfirm()
   const [dangerModalOpen, setDangerModalOpen] = useState(false)
   const [confirmStep, setConfirmStep] = useState<1 | 2>(1)
@@ -222,27 +244,116 @@ export default function SettingsPage(): React.JSX.Element {
         <h1 className="text-2xl font-semibold">Ajustes</h1>
       </div>
 
-      <Card title="Perfil">
-        <div className="flex items-center gap-3">
+      <Card title="Cuenta y sincronización">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-base font-bold text-bg shadow-xs">
+              {(user?.displayName || settings.userName || 'E').slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-ink">
+                {user?.displayName || settings.userName || 'Estudiante'}
+              </p>
+              <p className="truncate text-xs text-muted">{user?.email}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isCloudConfigured && (
+              <button
+                type="button"
+                onClick={() => void syncNow()}
+                disabled={syncStatus === 'syncing'}
+                className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent disabled:opacity-50"
+              >
+                <RefreshCw size={13} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
+                <span>{syncStatus === 'syncing' ? 'Sincronizando…' : 'Sincronizar ahora'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="flex items-center gap-1.5 rounded-xl bg-accent-soft px-3.5 py-1.5 text-xs font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+            >
+              <LogOut size={13} /> Cerrar sesión
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <input
-            key={settings.userName}
-            defaultValue={settings.userName ?? ''}
-            onBlur={(e) => e.target.value.trim() && update({ userName: e.target.value.trim() })}
+            key={user?.displayName ?? settings.userName}
+            defaultValue={user?.displayName ?? settings.userName ?? ''}
+            onBlur={(e) => {
+              const clean = e.target.value.trim()
+              if (!clean || clean === user?.displayName) return
+              void updateDisplayName(clean).then((res) => {
+                if (res.ok) {
+                  update({ userName: clean })
+                  setNameFeedback('Nombre actualizado')
+                  setTimeout(() => setNameFeedback(null), 2500)
+                }
+              })
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur()
             }}
-            maxLength={30}
+            maxLength={35}
             placeholder="Tu nombre"
             aria-label="Tu nombre"
-            className="flex-1 rounded-xl border border-line bg-surface px-4 py-2 text-sm outline-none focus:border-accent"
+            className="min-w-48 flex-1 rounded-xl border border-line bg-surface px-3.5 py-2 text-sm outline-none focus:border-accent"
           />
-          <button
-            type="button"
-            onClick={() => update({ userName: '' })}
-            className="rounded-xl bg-accent-soft px-4 py-2 text-sm text-accent-strong"
-          >
-            Cerrar sesión
-          </button>
+          {nameFeedback && (
+            <span role="status" className="text-xs font-medium text-accent-strong">
+              ✓ {nameFeedback}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/70 bg-surface-strong/60 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            {syncStatus === 'local-preview' ? (
+              <>
+                <HardDrive size={15} className="shrink-0 text-accent-strong" />
+                <span className="text-muted">
+                  <strong className="text-ink">Modo local pre-producción:</strong> tus datos se
+                  guardan aislados por cuenta en este equipo hasta que configures Supabase en{' '}
+                  <code className="rounded bg-surface px-1 py-0.5">.env</code>.
+                </span>
+              </>
+            ) : syncStatus === 'offline' ? (
+              <>
+                <CloudOff size={15} className="shrink-0 text-amber-400" />
+                <span className="text-muted">
+                  Sin conexión ·{' '}
+                  {pendingChanges > 0
+                    ? `${pendingChanges} cambio(s) en cola`
+                    : 'se sincronizará al volver internet'}
+                </span>
+              </>
+            ) : syncStatus === 'error' ? (
+              <>
+                <CloudOff size={15} className="shrink-0 text-red-400" />
+                <span className="text-red-400">
+                  Error de sincronización{errorMessage ? `: ${errorMessage}` : ''}
+                </span>
+              </>
+            ) : (
+              <>
+                <Cloud size={15} className="shrink-0 text-accent-strong" />
+                <span className="text-muted">
+                  <strong className="text-ink">
+                    {syncStatus === 'syncing' ? 'Sincronizando…' : 'Sincronizado en la nube'}
+                  </strong>
+                  {lastSyncedAt &&
+                    ` · Última vez ${new Date(lastSyncedAt).toLocaleTimeString('es-ES', {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}`}
+                </span>
+              </>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -324,7 +435,7 @@ export default function SettingsPage(): React.JSX.Element {
       <Card title="Temas completos (color + fondo)">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {THEMES.map((t) => {
-            const img = getThemeImage(t.id)
+            const img = getThemeThumb(t.id)
             const active = settings.themeId === t.id
             return (
               <button
@@ -447,9 +558,9 @@ export default function SettingsPage(): React.JSX.Element {
           )}
         </div>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-          {THEMES.filter((t) => getThemeImage(t.id)).map((t) => {
+          {THEMES_WITH_IMAGE.map((t) => {
             const active = !settings.wallpaper && settings.wallpaperId === t.id
-            const imgSrc = getThemeImage(t.id)
+            const imgSrc = getThemeThumb(t.id)
             return (
               <button
                 key={t.id}

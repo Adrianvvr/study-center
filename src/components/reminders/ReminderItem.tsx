@@ -1,24 +1,25 @@
-import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { memo, useState } from 'react'
 import { AlarmClockPlus, Check, GraduationCap, Pencil, Trash2 } from 'lucide-react'
 import type { Reminder } from '../../shared/types'
-import { useData } from '../../context/DataContext'
+import type { FullSubject } from '../../lib/subjects'
+import { useDataActions } from '../../context/DataContext'
 import { addDays, daysLeft, formatFullDate, localDateStr } from '../../lib/dates'
 import { isExamReminder, urgencyOf } from '../../lib/exams'
 import { fmtScore } from '../../lib/subjects'
 import ReminderForm from './ReminderForm'
 
 /** Fila de recordatorio: marcar hecho, posponer, editar y borrar. */
-export default function ReminderItem({
+const ReminderItem = memo(function ReminderItem({
   r,
-  showSubject = true
+  showSubject = true,
+  subject
 }: {
   r: Reminder
   showSubject?: boolean
+  subject?: FullSubject
 }): React.JSX.Element {
-  const { subjects, updateReminder, deleteReminder } = useData()
+  const { updateReminder, deleteReminder } = useDataActions()
   const [editing, setEditing] = useState(false)
-  const subject = subjects.find((s) => s.id === r.subjectId)
 
   if (editing) {
     return (
@@ -57,11 +58,8 @@ export default function ReminderItem({
   }
 
   return (
-    <motion.li
-      layout
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={`group flex items-center gap-2 rounded-lg px-1 py-1.5 hover:bg-accent-soft/60 ${
+    <li
+      className={`cv-row group flex items-center gap-2 rounded-lg px-1 py-1.5 transition-colors hover:bg-accent-soft/60 ${
         urgency === 'critical' ? 'bg-accent-soft' : ''
       }`}
     >
@@ -168,6 +166,8 @@ export default function ReminderItem({
           <Trash2 size={14} />
         </button>
       </div>
-    </motion.li>
+    </li>
   )
-}
+})
+
+export default ReminderItem

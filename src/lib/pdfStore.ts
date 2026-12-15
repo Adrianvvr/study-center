@@ -1,29 +1,67 @@
 import type { PdfAnnotations, PdfDocMeta } from '../shared/types'
 
 /**
- * Almacenamiento de PDFs y anotaciones en IndexedDB.
- * Los archivos pesados no se mezclan con el store JSON local (settings, asignaturas…).
+ * Almacenamiento de PDFs y anotaciones en IndexedDB, aislado por cuenta.
+ * Los archivos pesados permanecen en disco; los metadatos y anotaciones
+ * pueden sincronizarse con Supabase a través de `onPdfStoreEvent`.
  *
  *  - meta:        metadatos del PDF (índice por subjectId)
- *  - files:       el Blob del PDF (clave = id del documento)
+ *  - files:       el Blob del PDF (clave = id del documento, legado)
  *  - annotations: trazos y textos de todas las páginas (clave = id del documento)
  */
-const DB_NAME = 'study-center-pdfs'
+const BASE_DB_NAME = 'study-center-pdfs'
 const DB_VERSION = 1
 
+let activeUserId: string | null = null
+let dbName = BASE_DB_NAME
 let dbPromise: Promise<IDBDatabase> | null = null
+let activeDb: IDBDatabase | null = null
+
+export type PdfStoreEvent =
+  | { type: 'meta-upsert'; doc: PdfDocMeta }
+  | { type: 'meta-delete'; docId: string }
+  | { type: 'ann-save'; docId: string; annotations: PdfAnnotations }
+
+const listeners = new Set<(ev: PdfStoreEvent) => void>()
+
+export function onPdfStoreEvent(fn: (ev: PdfStoreEvent) => void): () => void {
+  listeners.add(fn)
+  return () => listeners.delete(fn)
+}
+
+function emit(ev: PdfStoreEvent): void {
+  for (const fn of listeners) fn(ev)
+}
+
+/** Cambia la base de datos IndexedDB activa según la cuenta iniciada. */
+export function setPdfStoreScope(userId: string | null): void {
+  const safe = userId?.trim() ? userId.trim().replace(/[^a-zA-Z0-9_-]/g, '_') : null
+  const nextName = safe ? `${BASE_DB_NAME}:${safe}` : BASE_DB_NAME
+  if (nextName === dbName && activeUserId === safe) return
+  activeUserId = safe
+  dbName = nextName
+  if (activeDb) {
+    activeDb.close()
+    activeDb = null
+  }
+  dbPromise = null
+}
 
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
+  const targetName = dbName
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    const req = indexedDB.open(targetName, DB_VERSION)
     req.onupgradeneeded = () => {
       const db = req.result
       db.createObjectStore('meta', { keyPath: 'id' }).createIndex('subjectId', 'subjectId')
       db.createObjectStore('files')
       db.createObjectStore('annotations')
     }
-    req.onsuccess = () => resolve(req.result)
+    req.onsuccess = () => {
+      activeDb = req.result
+      resolve(req.result)
+    }
     req.onerror = () => {
       dbPromise = null
       reject(req.error)
@@ -72,6 +110,7 @@ export async function addDocByPath(
   const t = db.transaction('meta', 'readwrite')
   t.objectStore('meta').put(meta)
   await done(t)
+  emit({ type: 'meta-upsert', doc: meta })
   return meta
 }
 
@@ -91,12 +130,18 @@ export async function updateDoc(
   const t = db.transaction('meta', 'readwrite')
   const store = t.objectStore('meta')
   const current = await wrap<PdfDocMeta | undefined>(store.get(id))
-  if (current) store.put({ ...current, ...patch })
+  if (current) {
+    const updated = { ...current, ...patch }
+    store.put(updated)
+    await done(t)
+    emit({ type: 'meta-upsert', doc: updated })
+    return
+  }
   await done(t)
 }
 
-/** Restaura o fusiona metadatos de documentos PDF al importar una copia de seguridad. */
-export async function restoreDocsMeta(docs: PdfDocMeta[]): Promise<void> {
+/** Restaura o fusiona metadatos de documentos PDF al importar una copia de seguridad o sincronizar. */
+export async function restoreDocsMeta(docs: PdfDocMeta[], silent = false): Promise<void> {
   if (!Array.isArray(docs) || !docs.length) return
   const db = await openDb()
   const t = db.transaction('meta', 'readwrite')
@@ -107,6 +152,13 @@ export async function restoreDocsMeta(docs: PdfDocMeta[]): Promise<void> {
     }
   }
   await done(t)
+  if (!silent) {
+    for (const d of docs) {
+      if (d && typeof d.id === 'string' && typeof d.subjectId === 'string') {
+        emit({ type: 'meta-upsert', doc: d })
+      }
+    }
+  }
 }
 
 /**
@@ -131,6 +183,7 @@ export async function deleteDoc(id: string): Promise<void> {
   t.objectStore('annotations').delete(id)
   await done(t)
   await window.api.pdf.annDelete(id)
+  emit({ type: 'meta-delete', docId: id })
 }
 
 /** Borra todos los PDFs (y anotaciones) de una asignatura eliminada. */
@@ -150,8 +203,13 @@ export async function loadAnnotations(docId: string): Promise<PdfAnnotations> {
   return data ?? {}
 }
 
-export async function saveAnnotations(docId: string, data: PdfAnnotations): Promise<void> {
+export async function saveAnnotations(
+  docId: string,
+  data: PdfAnnotations,
+  silent = false
+): Promise<void> {
   await window.api.pdf.annSave(docId, data)
+  if (!silent) emit({ type: 'ann-save', docId, annotations: data })
 }
 
 /** Guardado síncrono para el cierre de la ventana. */

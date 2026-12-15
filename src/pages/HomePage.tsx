@@ -12,7 +12,14 @@ import {
   Timer,
   X
 } from 'lucide-react'
-import { useData } from '../context/DataContext'
+import {
+  useAgenda,
+  useDataActions,
+  useNotes,
+  useReminders,
+  useSessions,
+  useSubjects
+} from '../context/DataContext'
 import { usePomodoro } from '../context/PomodoroContext'
 import {
   addDays,
@@ -59,8 +66,12 @@ export default function HomePage({
   onOpenSubject?: (subjectId: string, opts?: SubjectOpenOpts) => void
   onOpenNotes?: (opts?: { noteId?: string; subjectId?: string }) => void
 }): React.JSX.Element {
-  const { subjects, notes, reminders, sessions, agenda, updateReminder, updateAgendaDay } =
-    useData()
+  const subjects = useSubjects()
+  const notes = useNotes()
+  const reminders = useReminders()
+  const sessions = useSessions()
+  const agenda = useAgenda()
+  const { updateReminder, updateAgendaDay } = useDataActions()
   const { settings } = useSettings()
   const pomo = usePomodoro()
   const [todayTaskDraft, setTodayTaskDraft] = useState('')
@@ -94,23 +105,24 @@ export default function HomePage({
   }, [subjectMap])
 
   const recentNote = useMemo(() => {
-    if (!notes.length) return undefined
-    return [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
+    let best = notes[0]
+    for (let i = 1; i < notes.length; i++) {
+      if (notes[i].updatedAt > best.updatedAt) best = notes[i]
+    }
+    return best
   }, [notes])
 
-  const todayMin = useMemo(
-    () => sessions.filter((s) => s.date === todayIso).reduce((a, s) => a + s.minutes, 0),
-    [sessions, todayIso]
-  )
+  const todayMin = useMemo(() => {
+    let sum = 0
+    for (const s of sessions) if (s.date === todayIso) sum += s.minutes
+    return sum
+  }, [sessions, todayIso])
 
-  const streak = useMemo(
-    () =>
-      computeStreak(
-        sessions.filter((s) => s.minutes > 0).map((s) => s.date),
-        todayIso
-      ),
-    [sessions, todayIso]
-  )
+  const streak = useMemo(() => {
+    const studiedDays = new Set<string>()
+    for (const s of sessions) if (s.minutes > 0) studiedDays.add(s.date)
+    return computeStreak(studiedDays, todayIso)
+  }, [sessions, todayIso])
 
   const upcomingExamsList = useMemo(
     () =>
@@ -120,9 +132,13 @@ export default function HomePage({
     [reminders]
   )
   const nextExam = upcomingExamsList[0]
-  const avg = subjects.length
-    ? Math.round(subjects.reduce((s, x) => s + x.progress, 0) / subjects.length)
-    : 0
+  const avg = useMemo(
+    () =>
+      subjects.length
+        ? Math.round(subjects.reduce((s, x) => s + x.progress, 0) / subjects.length)
+        : 0,
+    [subjects]
+  )
 
   // Resumen accionable de HOY (sincronizado con Agenda y Recordatorios)
   const todayEntry = agenda[todayIso]

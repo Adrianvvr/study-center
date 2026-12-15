@@ -6,6 +6,9 @@ const api = {
   store: {
     read: <K extends StoreKey>(key: K): Promise<StoreSchema[K]> =>
       ipcRenderer.invoke(IPC.storeRead, key),
+    readAll: (): Promise<StoreSchema> => ipcRenderer.invoke(IPC.storeReadAll),
+    setScope: (userId: string | null): Promise<StoreSchema> =>
+      ipcRenderer.invoke(IPC.storeSetScope, userId),
     write: <K extends StoreKey>(key: K, value: StoreSchema[K]): Promise<boolean> =>
       ipcRenderer.invoke(IPC.storeWrite, key, value),
     writeSync: <K extends StoreKey>(key: K, value: StoreSchema[K]): boolean =>

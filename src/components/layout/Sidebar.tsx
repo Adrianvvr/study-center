@@ -1,15 +1,18 @@
+import { memo } from 'react'
 import { motion } from 'framer-motion'
-import { Keyboard, Pause, Play, Search } from 'lucide-react'
+import { CloudOff, Keyboard, Pause, Play, RefreshCw, Search } from 'lucide-react'
 import logoUrl from '../../assets/logo.png'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
 import { useSettings } from '../../context/SettingsContext'
 import { usePomodoro, useRemaining } from '../../context/PomodoroContext'
-import { useData } from '../../context/DataContext'
+import { useSubjects } from '../../context/DataContext'
+import { useSync } from '../../context/SyncContext'
 import { RemindersTrigger } from '../reminders/RemindersWidget'
 
 interface Props {
   page: PageId
   onNavigate: (p: PageId) => void
+  onPreloadPage?: (p: PageId) => void
   onHelp: () => void
   onSearch: () => void
   remindersOpen: boolean
@@ -22,7 +25,7 @@ interface Props {
  * Mini control de Pomodoro aislado en su propio componente para que el tick (1x/s)
  * solo repinte este bloque y nunca el resto de la barra lateral.
  */
-function SidebarPomodoro({
+const SidebarPomodoro = memo(function SidebarPomodoro({
   compact,
   isPomodoroPage,
   panelOpen,
@@ -35,7 +38,7 @@ function SidebarPomodoro({
 }): React.JSX.Element {
   const { phase, running, total, subjectId, start, pause } = usePomodoro()
   const remaining = useRemaining()
-  const { subjects } = useData()
+  const subjects = useSubjects()
 
   const activeOrPaused = running || remaining < total - 0.5
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
@@ -121,11 +124,12 @@ function SidebarPomodoro({
       </div>
     </div>
   )
-}
+})
 
-export default function Sidebar({
+const Sidebar = memo(function Sidebar({
   page,
   onNavigate,
+  onPreloadPage,
   onHelp,
   onSearch,
   remindersOpen,
@@ -134,6 +138,7 @@ export default function Sidebar({
   onTogglePomodoroPanel
 }: Props): React.JSX.Element {
   const compact = useSettings().settings.layout === 'compact'
+  const { status: syncStatus } = useSync()
   const row = `flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:text-ink ${
     compact ? 'justify-center' : 'justify-center md:justify-start'
   }`
@@ -195,6 +200,8 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={() => onNavigate(id)}
+                onMouseEnter={() => onPreloadPage?.(id)}
+                onFocus={() => onPreloadPage?.(id)}
                 title={`${label} (Ctrl+${i + 1})`}
                 aria-label={label}
                 aria-keyshortcuts={`Control+${i + 1}`}
@@ -219,6 +226,38 @@ export default function Sidebar({
       </nav>
 
       <div className="mt-auto w-full space-y-1.5">
+        {(syncStatus === 'syncing' || syncStatus === 'offline' || syncStatus === 'error') && (
+          <div
+            title={
+              syncStatus === 'syncing'
+                ? 'Sincronizando con la nube…'
+                : syncStatus === 'offline'
+                  ? 'Sin conexión (guardado localmente)'
+                  : 'Error de sincronización (revisa Ajustes)'
+            }
+            className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-[11px] text-muted ${
+              compact ? 'justify-center' : 'justify-center md:justify-start'
+            }`}
+          >
+            {syncStatus === 'syncing' ? (
+              <RefreshCw size={13} className="shrink-0 animate-spin text-accent-strong" />
+            ) : (
+              <CloudOff
+                size={13}
+                className={`shrink-0 ${syncStatus === 'error' ? 'text-red-400' : 'text-amber-400'}`}
+              />
+            )}
+            {!compact && (
+              <span className="hidden truncate md:inline">
+                {syncStatus === 'syncing'
+                  ? 'Sincronizando…'
+                  : syncStatus === 'offline'
+                    ? 'Sin conexión'
+                    : 'Error sync'}
+              </span>
+            )}
+          </div>
+        )}
         <RemindersTrigger compact={compact} open={remindersOpen} onToggle={onToggleReminders} />
         <SidebarPomodoro
           compact={compact}
@@ -240,4 +279,6 @@ export default function Sidebar({
       </div>
     </aside>
   )
-}
+})
+
+export default Sidebar

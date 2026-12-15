@@ -6,7 +6,7 @@ import iconPng from '../../resources/icon.png?asset'
 import iconIco from '../../resources/icon.ico?asset'
 import { registerIpcHandlers } from './ipc'
 import { isSafeExternalUrl } from './security'
-import { dataDir } from './store'
+import { dataDir, prewarmStore } from './store'
 
 // Nombre oficial de la aplicación
 app.setName('Study Center')
@@ -139,6 +139,7 @@ app.whenReady().then(() => {
   })
 
   // Persistencia local (settings, notas, asignaturas, recordatorios)
+  prewarmStore()
   registerIpcHandlers()
 
   createWindow()

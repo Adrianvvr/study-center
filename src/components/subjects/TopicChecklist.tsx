@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -40,7 +40,7 @@ export default function TopicChecklist({
   const [filter, setFilter] = useState<TopicFilter>('all')
 
   const topics = subject.topics
-  const counts = topicCounts(subject)
+  const counts = useMemo(() => topicCounts(subject), [subject])
   const targetVueltas = Math.max(1, subject.targetVueltas ?? 1)
 
   const makeTopic = (title: string): FullSubject['topics'][number] => ({
@@ -185,16 +185,28 @@ export default function TopicChecklist({
     setEditingId(null)
   }
 
-  const visibleTopics = topics.filter((t) => {
-    const rev = t.reviews ?? 0
-    const c = topicCompletedPhases(t)
-    const isCompleted = rev >= targetVueltas || (targetVueltas === 1 && c === 3)
-    const isInProgress = !isCompleted && (rev > 0 || c > 0)
-    if (filter === 'completed') return isCompleted
-    if (filter === 'inProgress') return isInProgress
-    if (filter === 'pending') return !isCompleted && !isInProgress
-    return true
-  })
+  const visibleTopics = useMemo(() => {
+    const out: { topic: FullSubject['topics'][number]; index: number }[] = []
+    for (let i = 0; i < topics.length; i++) {
+      const t = topics[i]
+      if (filter === 'all') {
+        out.push({ topic: t, index: i })
+        continue
+      }
+      const rev = t.reviews ?? 0
+      const c = topicCompletedPhases(t)
+      const isCompleted = rev >= targetVueltas || (targetVueltas === 1 && c === 3)
+      const isInProgress = !isCompleted && (rev > 0 || c > 0)
+      if (
+        (filter === 'completed' && isCompleted) ||
+        (filter === 'inProgress' && isInProgress) ||
+        (filter === 'pending' && !isCompleted && !isInProgress)
+      ) {
+        out.push({ topic: t, index: i })
+      }
+    }
+    return out
+  }, [topics, filter, targetVueltas])
 
   return (
     <section className="glass space-y-4 p-5">
@@ -412,8 +424,7 @@ export default function TopicChecklist({
         </p>
       ) : (
         <ul className="space-y-2.5">
-          {visibleTopics.map((t) => {
-            const index = topics.findIndex((x) => x.id === t.id)
+          {visibleTopics.map(({ topic: t, index }) => {
             const completedPhases = topicCompletedPhases(t)
             const rev = t.reviews ?? 0
             const isTargetMet =
@@ -427,7 +438,7 @@ export default function TopicChecklist({
             return (
               <li
                 key={t.id}
-                className={`group rounded-xl border p-3 transition ${
+                className={`cv-topic group rounded-xl border p-3 transition ${
                   isTargetMet
                     ? 'border-accent/60 bg-accent-soft/25'
                     : rev > 0 || completedPhases > 0
@@ -629,7 +640,7 @@ export default function TopicChecklist({
   )
 }
 
-function PhaseCheckbox({
+const PhaseCheckbox = memo(function PhaseCheckbox({
   label,
   icon,
   checked,
@@ -662,4 +673,4 @@ function PhaseCheckbox({
       <span>{label}</span>
     </button>
   )
-}
+})

@@ -124,4 +124,40 @@ describe('electron/main/store', () => {
     expect(store.isStoreKey(123)).toBe(false)
     expect(store.isStoreKey(null)).toBe(false)
   })
+
+  it('aísla datos entre cuentas distintas y migra datos previos a la primera cuenta', async () => {
+    await store.writeStore('notes', [
+      {
+        id: 'legacy-1',
+        subjectId: null,
+        title: 'Previa',
+        content: 'Dato antiguo',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
+      }
+    ])
+
+    // Primera cuenta hereda los datos previos
+    const scopeA = await store.setStoreScope('user-a')
+    expect(scopeA.notes).toHaveLength(1)
+    expect(scopeA.notes[0].id).toBe('legacy-1')
+
+    // Segunda cuenta empieza completamente aislada
+    const scopeB = await store.setStoreScope('user-b')
+    expect(scopeB.notes).toEqual([])
+
+    await store.writeStore('notes', [
+      {
+        id: 'b-1',
+        subjectId: null,
+        title: 'Solo B',
+        content: 'Privado',
+        createdAt: '2026-01-02T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z'
+      }
+    ])
+
+    const backA = await store.setStoreScope('user-a')
+    expect(backA.notes.map((n) => n.id)).toEqual(['legacy-1'])
+  })
 })

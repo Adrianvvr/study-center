@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { useData } from '../../context/DataContext'
+import { useSessions, useSubjects } from '../../context/DataContext'
 import { formatMinutes, lastDays } from '../../lib/dates'
 import { useTodayIso } from '../../hooks/useTodayIso'
 
@@ -8,12 +8,13 @@ const WEEKDAYS = ['D', 'L', 'M', 'X', 'J', 'V', 'S']
 const WEEKDAYS_FULL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
 /** Gráfica de los últimos 7 días y reparto por asignatura. */
-export default function StudyStats({
+const StudyStats = memo(function StudyStats({
   onOpenSubject
 }: {
   onOpenSubject?: (subjectId: string) => void
 }): React.JSX.Element {
-  const { sessions, subjects } = useData()
+  const sessions = useSessions()
+  const subjects = useSubjects()
   const today = useTodayIso()
 
   const { perDay, max, weekTotal, bySubject } = useMemo(() => {
@@ -114,4 +115,6 @@ export default function StudyStats({
       )}
     </section>
   )
-}
+})
+
+export default StudyStats

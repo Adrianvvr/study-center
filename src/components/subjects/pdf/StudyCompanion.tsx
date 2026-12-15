@@ -13,7 +13,7 @@ import {
 import type { TopicPhases } from '../../../shared/types'
 import type { FullSubject } from '../../../lib/subjects'
 import { topicCompletedUnits } from '../../../lib/subjects'
-import { useData } from '../../../context/DataContext'
+import { useDataActions } from '../../../context/DataContext'
 import { usePomodoro, useRemaining } from '../../../context/PomodoroContext'
 import SubjectNotes from '../SubjectNotes'
 
@@ -78,7 +78,7 @@ export function StudyCompanion({
 }
 
 function CompanionTopics({ subject }: { subject: FullSubject }): React.JSX.Element {
-  const { updateSubject } = useData()
+  const { updateSubject } = useDataActions()
   const target = Math.max(1, subject.targetVueltas)
 
   const patch = (

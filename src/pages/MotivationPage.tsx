@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Quote as QuoteIcon, RefreshCw } from 'lucide-react'
 import { QUOTES, QUOTE_CATEGORIES, type QuoteCategory } from '../lib/quotes'
+
+const CAT_BY_ID = new Map(QUOTE_CATEGORIES.map((c) => [c.id, c]))
 
 const randomIndex = (exclude = -1): number => {
   let i = Math.floor(Math.random() * QUOTES.length)
@@ -14,9 +16,11 @@ export default function MotivationPage(): React.JSX.Element {
   const [filter, setFilter] = useState<QuoteCategory | 'all'>('all')
 
   const q = QUOTES[featured]
-  const list = QUOTES.filter((x) => filter === 'all' || x.category === filter)
-  const cat = (id: QuoteCategory): (typeof QUOTE_CATEGORIES)[number] =>
-    QUOTE_CATEGORIES.find((c) => c.id === id)!
+  const list = useMemo(
+    () => (filter === 'all' ? QUOTES : QUOTES.filter((x) => x.category === filter)),
+    [filter]
+  )
+  const cat = (id: QuoteCategory): (typeof QUOTE_CATEGORIES)[number] => CAT_BY_ID.get(id)!
 
   return (
     <div className="space-y-5 pb-16">

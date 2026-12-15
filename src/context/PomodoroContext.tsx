@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useSettings } from './SettingsContext'
-import { useData } from './DataContext'
+import { useDataActions, useSessions, useSubjects } from './DataContext'
 import { playChime } from '../lib/chime'
 import { localDateStr } from '../lib/dates'
 import { useTodayIso } from '../hooks/useTodayIso'
@@ -102,7 +102,9 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
   const [spent, setSpent] = useState(initial.spent) // segundos acumulados al pausar
   const [startedAt, setStartedAt] = useState<number | null>(initial.startedAt)
   const [tickSec, setTickSec] = useState<number | null>(null)
-  const { subjects, sessions: history, addSession } = useData()
+  const subjects = useSubjects()
+  const history = useSessions()
+  const { addSession } = useDataActions()
   const [rawSubjectId, setRawSubjectId] = useState<string | null>(() => {
     try {
       return localStorage.getItem('study-center:pomo-subject') || null
@@ -134,6 +136,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
   const [rewardVisible, setRewardVisible] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
 
+  const dismissReward = useCallback(() => setRewardVisible(false), [])
   const openPanel = useCallback(() => setPanelOpen(true), [])
   const closePanel = useCallback(() => setPanelOpen(false), [])
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), [])
@@ -328,7 +331,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
       setSubjectId,
       rewardId,
       rewardVisible,
-      dismissReward: () => setRewardVisible(false),
+      dismissReward,
       start,
       pause,
       reset,
@@ -349,6 +352,7 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
       setSubjectId,
       rewardId,
       rewardVisible,
+      dismissReward,
       start,
       pause,
       reset,

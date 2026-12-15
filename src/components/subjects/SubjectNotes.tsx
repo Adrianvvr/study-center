@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ExternalLink, Pin, Plus, StickyNote, Trash2 } from 'lucide-react'
 import type { Note } from '../../shared/types'
-import { useData } from '../../context/DataContext'
+import { useDataActions, useNotes } from '../../context/DataContext'
 import NoteEditor from '../notes/NoteEditor'
 import { getNoteDisplay, sortNotes } from '../../lib/notes'
+import { formatDayMonth } from '../../lib/dates'
 
 interface SubjectNotesProps {
   subjectId: string
@@ -20,7 +21,8 @@ export default function SubjectNotes({
   initialOpenNoteId = null,
   onOpenInNotes
 }: SubjectNotesProps): React.JSX.Element {
-  const { notes, addNote, updateNote, deleteNote } = useData()
+  const notes = useNotes()
+  const { addNote, updateNote, deleteNote } = useDataActions()
   const [openId, setOpenId] = useState<string | null>(initialOpenNoteId)
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null)
   const [quickText, setQuickText] = useState('')
@@ -173,10 +175,7 @@ export default function SubjectNotes({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <span className="mr-1 hidden text-[10px] text-muted sm:inline">
-                      {new Date(n.updatedAt).toLocaleDateString('es-ES', {
-                        day: 'numeric',
-                        month: 'short'
-                      })}
+                      {formatDayMonth(n.updatedAt)}
                     </span>
                     <button
                       type="button"

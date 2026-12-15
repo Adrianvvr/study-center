@@ -20,7 +20,13 @@ import type { FullSubject } from '../../lib/subjects'
 import { daysLabel, daysLeft, formatFullDate, formatMinutes, localDateStr } from '../../lib/dates'
 import { listDocs } from '../../lib/pdfStore'
 import { nextExam, subjectExams, topicCounts } from '../../lib/subjects'
-import { useData } from '../../context/DataContext'
+import {
+  useDataActions,
+  useNotes,
+  useReminders,
+  useSessions,
+  useSubjects
+} from '../../context/DataContext'
 import { usePomodoro } from '../../context/PomodoroContext'
 import { useConfirm } from '../ui/ConfirmProvider'
 import TopicChecklist from './TopicChecklist'
@@ -51,17 +57,12 @@ export default function SubjectDetail({
   onSelectSubject,
   onOpenNotes
 }: SubjectDetailProps): React.JSX.Element {
-  const {
-    subjects,
-    notes,
-    reminders,
-    sessions,
-    updateSubject,
-    deleteSubject,
-    addReminder,
-    updateReminder,
-    deleteReminder
-  } = useData()
+  const subjects = useSubjects()
+  const notes = useNotes()
+  const reminders = useReminders()
+  const sessions = useSessions()
+  const { updateSubject, deleteSubject, addReminder, updateReminder, deleteReminder } =
+    useDataActions()
   const pomo = usePomodoro()
   const askConfirm = useConfirm()
 
@@ -177,6 +178,21 @@ export default function SubjectDetail({
   const handleDocsChanged = useCallback((updated: PdfDocMeta[]) => {
     setDocsCount(updated.length)
   }, [])
+
+  const handleUpdateTopics = useCallback(
+    (newTopics: FullSubject['topics']) => updateSubject(subject.id, { topics: newTopics }),
+    [subject.id, updateSubject]
+  )
+
+  const handleUpdateTargetVueltas = useCallback(
+    (target: number) => updateSubject(subject.id, { targetVueltas: target }),
+    [subject.id, updateSubject]
+  )
+
+  const handleUpdatePractice = useCallback(
+    (newList: FullSubject['practice']) => updateSubject(subject.id, { practice: newList }),
+    [subject.id, updateSubject]
+  )
 
   return (
     <div className="space-y-5 pb-20">
@@ -486,8 +502,8 @@ export default function SubjectDetail({
       {activeTab === 'topics' && (
         <TopicChecklist
           subject={subject}
-          onUpdateTopics={(newTopics) => updateSubject(subject.id, { topics: newTopics })}
-          onUpdateTargetVueltas={(target) => updateSubject(subject.id, { targetVueltas: target })}
+          onUpdateTopics={handleUpdateTopics}
+          onUpdateTargetVueltas={handleUpdateTargetVueltas}
         />
       )}
 
@@ -650,7 +666,7 @@ export default function SubjectDetail({
 
           <PracticeTracker
             practice={subject.practice}
-            onUpdatePractice={(newList) => updateSubject(subject.id, { practice: newList })}
+            onUpdatePractice={handleUpdatePractice}
           />
         </div>
       )}

@@ -14,6 +14,7 @@ import {
 import type { Note } from '../../shared/types'
 import type { FullSubject } from '../../lib/subjects'
 import { countWords, extractPlainText, noteInitialHtml, sanitizeNoteHtml } from '../../lib/notes'
+import { formatDayMonthTime } from '../../lib/dates'
 
 interface FormatState {
   bold: boolean
@@ -430,15 +431,7 @@ export default function NoteEditor({
           {words} {words === 1 ? 'palabra' : 'palabras'}
           {words > 0 ? ` · ~${Math.max(1, Math.ceil(words / 200))} min lectura` : ''}
         </span>
-        <span>
-          Guardado automático ·{' '}
-          {new Date(note.updatedAt).toLocaleDateString('es-ES', {
-            day: 'numeric',
-            month: 'short',
-            hour: '2-digit',
-            minute: '2-digit'
-          })}
-        </span>
+        <span>Guardado automático · {formatDayMonthTime(note.updatedAt)}</span>
       </footer>
     </div>
   )

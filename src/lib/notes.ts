@@ -1,16 +1,36 @@
 import type { Note } from '../shared/types'
 
+const LEGACY_CHARS_RE = /[#\-*•_`]/
+const RE_HEADING = /^#{1,6}\s+/
+const RE_BULLET = /^\s*[-*•]\s+/
+const RE_BOLD_AST = /\*\*(.*?)\*\*/g
+const RE_BOLD_UND = /__(.*?)__/g
+const RE_ITALIC = /(?<!\*)\*([^*\n]+)\*(?!\*)/g
+const RE_CODE = /`([^`]+)`/g
+
 /** Limpia restos de sintaxis Markdown antigua para mostrar texto limpio en resúmenes y títulos. */
 function cleanLegacyLine(line: string): string {
+  if (!LEGACY_CHARS_RE.test(line)) return line.trim()
   return line
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/^\s*[-*•]\s+/, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/__(.*?)__/g, '$1')
-    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(RE_HEADING, '')
+    .replace(RE_BULLET, '')
+    .replace(RE_BOLD_AST, '$1')
+    .replace(RE_BOLD_UND, '$1')
+    .replace(RE_ITALIC, '$1')
+    .replace(RE_CODE, '$1')
     .trim()
 }
+
+export interface NoteDisplay {
+  heading: string
+  preview: string
+  isUntitled: boolean
+}
+
+const noteDisplayCache = new WeakMap<
+  Pick<Note, 'title' | 'content'>,
+  { title: string; content: string; result: NoteDisplay }
+>()
 
 /**
  * Calcula un encabezado y vista previa consistentes para cualquier nota:
@@ -18,50 +38,55 @@ function cleanLegacyLine(line: string): string {
  * - Si el título está vacío (p. ej. apuntes rápidos o notas sin título), toma la primera línea del texto.
  * - Evita repetir el mismo texto dos veces en notas rápidas antiguas donde `title` duplicaba `content`.
  */
-export function getNoteDisplay(note: Pick<Note, 'title' | 'content'>): {
-  heading: string
-  preview: string
-  isUntitled: boolean
-} {
-  const rawTitle = cleanLegacyLine(note.title ?? '')
-  const lines = (note.content ?? '').split(/\r?\n/).map(cleanLegacyLine).filter(Boolean)
+export function getNoteDisplay(note: Pick<Note, 'title' | 'content'>): NoteDisplay {
+  const titleStr = note.title ?? ''
+  const contentStr = note.content ?? ''
+  const cached = noteDisplayCache.get(note)
+  if (cached && cached.title === titleStr && cached.content === contentStr) {
+    return cached.result
+  }
+
+  const rawTitle = cleanLegacyLine(titleStr)
+  const lines = contentStr.split(/\r?\n/).map(cleanLegacyLine).filter(Boolean)
 
   const hasCustomTitle = Boolean(rawTitle) && rawTitle !== 'Nueva nota'
+  let result: NoteDisplay
 
   if (hasCustomTitle) {
     // Notas rápidas antiguas guardaban `title = text.slice(0, 60)` y `content = text`
     const fullPlain = lines.join(' ')
     if (fullPlain === rawTitle) {
-      return { heading: rawTitle, preview: '', isUntitled: false }
-    }
-    if (rawTitle.length >= 55 && lines[0]?.startsWith(rawTitle)) {
-      return {
+      result = { heading: rawTitle, preview: '', isUntitled: false }
+    } else if (rawTitle.length >= 55 && lines[0]?.startsWith(rawTitle)) {
+      result = {
         heading: lines[0],
         preview: lines.slice(1).join(' · '),
         isUntitled: false
       }
+    } else {
+      const restLines = lines[0] === rawTitle ? lines.slice(1) : lines
+      result = {
+        heading: rawTitle,
+        preview: restLines.join(' · '),
+        isUntitled: false
+      }
     }
-    const restLines = lines[0] === rawTitle ? lines.slice(1) : lines
-    return {
-      heading: rawTitle,
-      preview: restLines.join(' · '),
-      isUntitled: false
-    }
-  }
-
-  if (lines.length > 0) {
-    return {
+  } else if (lines.length > 0) {
+    result = {
       heading: lines[0],
       preview: lines.slice(1).join(' · '),
       isUntitled: false
     }
+  } else {
+    result = {
+      heading: 'Sin título',
+      preview: '',
+      isUntitled: true
+    }
   }
 
-  return {
-    heading: 'Sin título',
-    preview: '',
-    isUntitled: true
-  }
+  noteDisplayCache.set(note, { title: titleStr, content: contentStr, result })
+  return result
 }
 
 /** Ordena primero las notas fijadas y después las editadas más recientemente. */

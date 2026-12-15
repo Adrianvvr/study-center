@@ -1,19 +1,75 @@
-import { useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Pin, Plus, Search, StickyNote, X } from 'lucide-react'
-import { useData } from '../context/DataContext'
+import type { Note } from '../shared/types'
+import type { FullSubject } from '../lib/subjects'
+import { useDataActions, useNotes, useSubjects } from '../context/DataContext'
 import NoteEditor from '../components/notes/NoteEditor'
 import { getNoteDisplay, sortNotes } from '../lib/notes'
+import { formatDayMonth } from '../lib/dates'
 
 interface NotesPageProps {
   initialNoteId?: string | null
   initialSubjectFilter?: string | null
 }
 
+const NoteListItem = memo(function NoteListItem({
+  note,
+  subject,
+  isSelected,
+  onSelect
+}: {
+  note: Note
+  subject?: FullSubject
+  isSelected: boolean
+  onSelect: (id: string) => void
+}): React.JSX.Element {
+  const { heading, preview, isUntitled } = getNoteDisplay(note)
+  return (
+    <li className="cv-row">
+      <button
+        type="button"
+        onClick={() => onSelect(note.id)}
+        aria-current={isSelected ? 'true' : undefined}
+        className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+          isSelected ? 'bg-accent-soft shadow-2xs' : 'hover:bg-accent-soft/50'
+        }`}
+      >
+        <div className="flex items-center gap-1.5">
+          {note.pinned && <Pin size={12} className="shrink-0 fill-current text-accent-strong" />}
+          <p
+            className={`truncate text-sm font-medium ${
+              isUntitled ? 'italic text-muted' : 'text-ink'
+            }`}
+          >
+            {heading}
+          </p>
+        </div>
+
+        {preview && <p className="mt-0.5 truncate text-xs text-muted/85">{preview}</p>}
+
+        <p className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-muted">
+          {subject && (
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{ background: subject.color }}
+            />
+          )}
+          <span className="truncate">{subject?.name ?? 'General'}</span>
+          <span>·</span>
+          <span className="shrink-0">{formatDayMonth(note.updatedAt)}</span>
+        </p>
+      </button>
+    </li>
+  )
+})
+
 export default function NotesPage({
   initialNoteId = null,
   initialSubjectFilter = null
 }: NotesPageProps): React.JSX.Element {
-  const { notes, subjects, addNote, updateNote, deleteNote } = useData()
+  const notes = useNotes()
+  const subjects = useSubjects()
+  const { addNote, updateNote, deleteNote } = useDataActions()
   const [selectedId, setSelectedId] = useState<string | null>(initialNoteId)
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>(initialSubjectFilter ?? 'all') // 'all' | 'none' | subjectId
@@ -21,11 +77,18 @@ export default function NotesPage({
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const filtered = notes
-      .filter((n) =>
-        filter === 'all' ? true : filter === 'none' ? !n.subjectId : n.subjectId === filter
-      )
-      .filter((n) => !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q))
+    const filtered: Note[] = []
+    for (const n of notes) {
+      if (filter === 'none') {
+        if (n.subjectId) continue
+      } else if (filter !== 'all' && n.subjectId !== filter) {
+        continue
+      }
+      if (q && !n.title.toLowerCase().includes(q) && !n.content.toLowerCase().includes(q)) {
+        continue
+      }
+      filtered.push(n)
+    }
     return sortNotes(filtered)
   }, [notes, filter, query])
 
@@ -34,22 +97,27 @@ export default function NotesPage({
   const activeId = current?.id ?? null
 
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
-  const subjectOf = (id: string | null): (typeof subjects)[number] | undefined =>
-    id ? subjectMap.get(id) : undefined
 
-  const create = (): void => {
+  const create = useCallback((): void => {
     const n = addNote(filter !== 'all' && filter !== 'none' ? filter : null)
     setSelectedId(n.id)
     setJustCreatedId(n.id)
-  }
+  }, [addNote, filter])
 
-  const remove = (): void => {
+  const remove = useCallback((): void => {
     if (!current) return
     const idx = visible.findIndex((x) => x.id === current.id)
     const nextNote = visible[idx + 1] ?? visible[idx - 1] ?? null
     deleteNote(current.id)
     setSelectedId(nextNote?.id ?? null)
-  }
+  }, [current, visible, deleteNote])
+
+  const handleUpdateCurrent = useCallback(
+    (patch: Parameters<typeof updateNote>[1]) => {
+      if (activeId) updateNote(activeId, patch)
+    },
+    [activeId, updateNote]
+  )
 
   return (
     <div className="flex h-full flex-col gap-4 pb-4 md:flex-row">
@@ -121,55 +189,15 @@ export default function NotesPage({
                 : 'Aún no hay notas aquí. Pulsa «Nueva» para crear una.'}
             </li>
           )}
-          {visible.map((n) => {
-            const s = subjectOf(n.subjectId)
-            const { heading, preview, isUntitled } = getNoteDisplay(n)
-            const isSelected = n.id === activeId
-            return (
-              <li key={n.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(n.id)}
-                  aria-current={isSelected ? 'true' : undefined}
-                  className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
-                    isSelected ? 'bg-accent-soft shadow-2xs' : 'hover:bg-accent-soft/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5">
-                    {n.pinned && (
-                      <Pin size={12} className="shrink-0 fill-current text-accent-strong" />
-                    )}
-                    <p
-                      className={`truncate text-sm font-medium ${
-                        isUntitled ? 'italic text-muted' : 'text-ink'
-                      }`}
-                    >
-                      {heading}
-                    </p>
-                  </div>
-
-                  {preview && <p className="mt-0.5 truncate text-xs text-muted/85">{preview}</p>}
-
-                  <p className="mt-1 flex items-center gap-1.5 truncate text-[11px] text-muted">
-                    {s && (
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ background: s.color }}
-                      />
-                    )}
-                    <span className="truncate">{s?.name ?? 'General'}</span>
-                    <span>·</span>
-                    <span className="shrink-0">
-                      {new Date(n.updatedAt).toLocaleDateString('es-ES', {
-                        day: 'numeric',
-                        month: 'short'
-                      })}
-                    </span>
-                  </p>
-                </button>
-              </li>
-            )
-          })}
+          {visible.map((n) => (
+            <NoteListItem
+              key={n.id}
+              note={n}
+              subject={n.subjectId ? subjectMap.get(n.subjectId) : undefined}
+              isSelected={n.id === activeId}
+              onSelect={setSelectedId}
+            />
+          ))}
         </ul>
       </section>
 
@@ -199,7 +227,7 @@ export default function NotesPage({
             subjects={subjects}
             showSubjectSelector
             autoFocusBody={justCreatedId === current.id}
-            onUpdate={(patch) => updateNote(current.id, patch)}
+            onUpdate={handleUpdateCurrent}
             onDelete={remove}
           />
         )}

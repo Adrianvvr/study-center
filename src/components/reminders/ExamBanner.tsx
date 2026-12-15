@@ -1,20 +1,20 @@
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlarmClock, X } from 'lucide-react'
-import { useData } from '../../context/DataContext'
+import { useReminders } from '../../context/DataContext'
 import { daysLabel } from '../../lib/dates'
 import { EXAM_ALERT_DAYS, upcomingExams, urgencyOf } from '../../lib/exams'
 
 /** Aviso superior cuando hay un examen en los próximos días. Se puede cerrar por sesión. */
-export default function ExamBanner({
+const ExamBanner = memo(function ExamBanner({
   onOpenAgenda
 }: {
   onOpenAgenda?: () => void
 }): React.JSX.Element {
-  const { reminders } = useData()
+  const reminders = useReminders()
   const [dismissed, setDismissed] = useState<string | null>(null)
 
-  const exams = upcomingExams(reminders, EXAM_ALERT_DAYS)
+  const exams = useMemo(() => upcomingExams(reminders, EXAM_ALERT_DAYS), [reminders])
   const next = exams[0]
   const visible = next && dismissed !== next.reminder.id
   const critical = next && urgencyOf(next.days) === 'critical'
@@ -62,4 +62,6 @@ export default function ExamBanner({
       )}
     </AnimatePresence>
   )
-}
+})
+
+export default ExamBanner

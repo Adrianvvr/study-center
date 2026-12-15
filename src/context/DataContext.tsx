@@ -14,16 +14,7 @@ export interface UndoItem {
   restore: () => void
 }
 
-interface DataCtx {
-  ready: boolean
-  subjects: FullSubject[]
-  notes: Note[]
-  reminders: Reminder[]
-  sessions: StudySession[]
-  agenda: AgendaData
-  /** Último elemento eliminado que se puede deshacer durante unos segundos */
-  undoItem: UndoItem | null
-  dismissUndo: () => void
+export interface DataActions {
   addSession: (s: Omit<StudySession, 'id'>) => void
   addSubject: (name: string, color: string) => Subject
   /** Acepta un parche o una función (para editar listas internas sin pisar cambios) */
@@ -61,7 +52,33 @@ interface DataCtx {
   }) => void
 }
 
+interface DataCtx extends DataActions {
+  ready: boolean
+  subjects: FullSubject[]
+  notes: Note[]
+  reminders: Reminder[]
+  sessions: StudySession[]
+  agenda: AgendaData
+  /** Último elemento eliminado que se puede deshacer durante unos segundos */
+  undoItem: UndoItem | null
+  dismissUndo: () => void
+}
+
+interface UndoCtxValue {
+  undoItem: UndoItem | null
+  dismissUndo: () => void
+}
+
 const Ctx = createContext<DataCtx | null>(null)
+const ReadyCtx = createContext<boolean>(false)
+const SubjectsCtx = createContext<FullSubject[]>([])
+const NotesCtx = createContext<Note[]>([])
+const RemindersCtx = createContext<Reminder[]>([])
+const SessionsCtx = createContext<StudySession[]>([])
+const AgendaCtx = createContext<AgendaData>({})
+const UndoCtx = createContext<UndoCtxValue>({ undoItem: null, dismissUndo: () => {} })
+const ActionsCtx = createContext<DataActions | null>(null)
+
 const now = (): string => new Date().toISOString()
 
 export function DataProvider({ children }: { children: ReactNode }): React.JSX.Element {
@@ -126,14 +143,26 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
   }, [subj.ready, nts.ready])
 
   const normalizedSubjects = useMemo(() => subj.value.map(normalizeSubject), [subj.value])
+  const ready = subj.ready && nts.ready && rem.ready && ses.ready && agd.ready
+  const agendaValue = useMemo(() => agd.value ?? {}, [agd.value])
 
-  const value = useMemo<DataCtx>(() => {
-    const addSubject: DataCtx['addSubject'] = (name, color) => {
+  // Refs actualizadas para que `actions` mantenga identidad estable siempre
+  const notesRef = useRef(nts.value)
+  const remindersRef = useRef(rem.value)
+  const subjectsRef = useRef(normalizedSubjects)
+  useEffect(() => {
+    notesRef.current = nts.value
+    remindersRef.current = rem.value
+    subjectsRef.current = normalizedSubjects
+  }, [nts.value, rem.value, normalizedSubjects])
+
+  const actions = useMemo<DataActions>(() => {
+    const addSubject: DataActions['addSubject'] = (name, color) => {
       const s: Subject = { id: crypto.randomUUID(), name, color, progress: 0, createdAt: now() }
       subj.setValue((l) => [...l, s])
       return s
     }
-    const addNote: DataCtx['addNote'] = (subjectId, initial) => {
+    const addNote: DataActions['addNote'] = (subjectId, initial) => {
       const n: Note = {
         id: crypto.randomUUID(),
         subjectId,
@@ -147,20 +176,12 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       nts.setValue((l) => [n, ...l])
       return n
     }
-    const addReminder: DataCtx['addReminder'] = (r) => {
+    const addReminder: DataActions['addReminder'] = (r) => {
       const x: Reminder = { ...r, id: crypto.randomUUID(), done: false }
       rem.setValue((l) => [...l, x])
       return x
     }
     return {
-      ready: subj.ready && nts.ready && rem.ready && ses.ready && agd.ready,
-      subjects: normalizedSubjects,
-      notes: nts.value,
-      reminders: rem.value,
-      sessions: ses.value,
-      agenda: agd.value ?? {},
-      undoItem,
-      dismissUndo,
       addSession: (s) => ses.setValue((l) => [...l, { ...s, id: crypto.randomUUID() }]),
       addSubject,
       updateSubject: (id, patch) =>
@@ -202,7 +223,7 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       updateNote: (id, patch) =>
         nts.setValue((l) => l.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: now() } : n))),
       deleteNote: (id) => {
-        const target = nts.value.find((n) => n.id === id)
+        const target = notesRef.current.find((n) => n.id === id)
         nts.setValue((l) => l.filter((n) => n.id !== id))
         if (target) {
           const { heading } = getNoteDisplay(target)
@@ -215,7 +236,7 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
       updateReminder: (id, patch) =>
         rem.setValue((l) => l.map((r) => (r.id === id ? { ...r, ...patch } : r))),
       deleteReminder: (id) => {
-        const target = rem.value.find((r) => r.id === id)
+        const target = remindersRef.current.find((r) => r.id === id)
         rem.setValue((l) => l.filter((r) => r.id !== id))
         // Los simulacros de ese examen pasan a ser práctica general
         subj.setValue((l) =>
@@ -253,7 +274,7 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
         })
       },
       resetForNewCourse: (opts) => {
-        const currentIds = normalizedSubjects.map((s) => s.id)
+        const currentIds = subjectsRef.current.map((s) => s.id)
         for (const id of currentIds) {
           void deleteDocsBySubject(id).catch(() => undefined)
           try {
@@ -291,30 +312,106 @@ export function DataProvider({ children }: { children: ReactNode }): React.JSX.E
         if (data.agenda && typeof data.agenda === 'object') agd.setValue(data.agenda)
       }
     }
-    // setValue es estable; solo dependemos de los valores y ready
+    // setValue y pushUndo son estables
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    normalizedSubjects,
-    nts.value,
-    rem.value,
-    ses.value,
-    agd.value,
-    undoItem,
-    dismissUndo,
-    pushUndo,
-    subj.ready,
-    nts.ready,
-    rem.ready,
-    ses.ready,
-    agd.ready
-  ])
+  }, [pushUndo])
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  const undoValue = useMemo<UndoCtxValue>(
+    () => ({ undoItem, dismissUndo }),
+    [undoItem, dismissUndo]
+  )
+
+  const value = useMemo<DataCtx>(
+    () => ({
+      ready,
+      subjects: normalizedSubjects,
+      notes: nts.value,
+      reminders: rem.value,
+      sessions: ses.value,
+      agenda: agendaValue,
+      undoItem,
+      dismissUndo,
+      ...actions
+    }),
+    [
+      ready,
+      normalizedSubjects,
+      nts.value,
+      rem.value,
+      ses.value,
+      agendaValue,
+      undoItem,
+      dismissUndo,
+      actions
+    ]
+  )
+
+  return (
+    <ActionsCtx.Provider value={actions}>
+      <ReadyCtx.Provider value={ready}>
+        <SubjectsCtx.Provider value={normalizedSubjects}>
+          <NotesCtx.Provider value={nts.value}>
+            <RemindersCtx.Provider value={rem.value}>
+              <SessionsCtx.Provider value={ses.value}>
+                <AgendaCtx.Provider value={agendaValue}>
+                  <UndoCtx.Provider value={undoValue}>
+                    <Ctx.Provider value={value}>{children}</Ctx.Provider>
+                  </UndoCtx.Provider>
+                </AgendaCtx.Provider>
+              </SessionsCtx.Provider>
+            </RemindersCtx.Provider>
+          </NotesCtx.Provider>
+        </SubjectsCtx.Provider>
+      </ReadyCtx.Provider>
+    </ActionsCtx.Provider>
+  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useData(): DataCtx {
   const c = useContext(Ctx)
   if (!c) throw new Error('useData debe usarse dentro de <DataProvider>')
+  return c
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useDataReady(): boolean {
+  return useContext(ReadyCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSubjects(): FullSubject[] {
+  return useContext(SubjectsCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useNotes(): Note[] {
+  return useContext(NotesCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useReminders(): Reminder[] {
+  return useContext(RemindersCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSessions(): StudySession[] {
+  return useContext(SessionsCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAgenda(): AgendaData {
+  return useContext(AgendaCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useUndo(): UndoCtxValue {
+  return useContext(UndoCtx)
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useDataActions(): DataActions {
+  const c = useContext(ActionsCtx)
+  if (!c) throw new Error('useDataActions debe usarse dentro de <DataProvider>')
   return c
 }

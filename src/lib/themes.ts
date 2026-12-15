@@ -5,9 +5,20 @@ const IMAGES = import.meta.glob('../assets/wallpapers/*.jpg', {
   import: 'default'
 }) as Record<string, string>
 
+// Miniaturas ligeras (400px) para las tarjetas de vista previa en Ajustes
+const THUMBS = import.meta.glob('../assets/wallpapers/thumbs/*.jpg', {
+  eager: true,
+  query: '?url',
+  import: 'default'
+}) as Record<string, string>
+
 /** URL de la foto de un tema (undefined si el tema no tiene foto). */
 export const getThemeImage = (id: string | null | undefined): string | undefined =>
   id ? IMAGES[`../assets/wallpapers/${id}.jpg`] : undefined
+
+/** URL de miniatura optimizada para tarjetas de Ajustes (con respaldo a la foto completa). */
+export const getThemeThumb = (id: string | null | undefined): string | undefined =>
+  id ? (THUMBS[`../assets/wallpapers/thumbs/${id}.jpg`] ?? getThemeImage(id)) : undefined
 
 const fallbackCache = new Map<string, string>()
 
@@ -188,5 +199,7 @@ export const THEMES: ThemeDef[] = [
   }
 ]
 
+const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]))
+
 export const getTheme = (id: string | null | undefined): ThemeDef | undefined =>
-  THEMES.find((t) => t.id === id)
+  id ? THEME_BY_ID.get(id) : undefined

@@ -6,25 +6,19 @@ import { MotionConfig } from 'framer-motion'
 import App from './App'
 import ErrorBoundary from './components/ui/ErrorBoundary'
 import { ConfirmProvider } from './components/ui/ConfirmProvider'
-import { SettingsProvider } from './context/SettingsContext'
-import { DataProvider } from './context/DataContext'
-import { PomodoroProvider } from './context/PomodoroContext'
+import { AuthProvider } from './context/AuthContext'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <SettingsProvider>
-      <DataProvider>
-        <PomodoroProvider>
-          {/* Reduce animaciones si el sistema lo pide (accesibilidad) */}
-          <MotionConfig reducedMotion="user">
-            <ConfirmProvider>
-              <ErrorBoundary label="la aplicación">
-                <App />
-              </ErrorBoundary>
-            </ConfirmProvider>
-          </MotionConfig>
-        </PomodoroProvider>
-      </DataProvider>
-    </SettingsProvider>
+    <AuthProvider>
+      {/* Reduce animaciones si el sistema lo pide (accesibilidad) */}
+      <MotionConfig reducedMotion="user">
+        <ConfirmProvider>
+          <ErrorBoundary label="la aplicación">
+            <App />
+          </ErrorBoundary>
+        </ConfirmProvider>
+      </MotionConfig>
+    </AuthProvider>
   </StrictMode>
 )

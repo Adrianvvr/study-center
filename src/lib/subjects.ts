@@ -48,10 +48,14 @@ export function normalizeTopic(t: Topic): NormalizedTopic {
   }
 }
 
-/** Devuelve cuántas fases de estudio (0 a 3) tiene completadas un tema. */
+/** Devuelve cuántas fases de estudio (0 a 3) tiene completadas un tema sin clonar objetos. */
 export function topicCompletedPhases(t: Topic): number {
-  const norm = normalizeTopic(t)
-  return (norm.phases.read ? 1 : 0) + (norm.phases.summary ? 1 : 0) + (norm.phases.reviewed ? 1 : 0)
+  if (t.phases) {
+    return (t.phases.read ? 1 : 0) + (t.phases.summary ? 1 : 0) + (t.phases.reviewed ? 1 : 0)
+  }
+  if (t.status === 'done') return 3
+  if (t.status === 'doing') return 1
+  return 0
 }
 
 export interface FullSubject extends Subject {
@@ -73,15 +77,17 @@ export interface FullSubject extends Subject {
 export function topicCompletedUnits(t: Topic, targetVueltas: number): number {
   const target = Math.max(1, targetVueltas)
   const rev = t.reviews ?? 0
-  const norm = normalizeTopic(t)
-  const phasesCount =
-    (norm.phases.read ? 1 : 0) + (norm.phases.summary ? 1 : 0) + (norm.phases.reviewed ? 1 : 0)
-
   if (rev >= target) return target
+
+  const read = t.phases ? Boolean(t.phases.read) : t.status === 'done' || t.status === 'doing'
+  const summary = t.phases ? Boolean(t.phases.summary) : t.status === 'done'
+  const reviewed = t.phases ? Boolean(t.phases.reviewed) : t.status === 'done'
+
   if (rev > 0) {
-    const bonus = (norm.phases.summary ? 0.25 : 0) + (norm.phases.reviewed ? 0.25 : 0)
+    const bonus = (summary ? 0.25 : 0) + (reviewed ? 0.25 : 0)
     return Math.min(target, rev + bonus)
   }
+  const phasesCount = (read ? 1 : 0) + (summary ? 1 : 0) + (reviewed ? 1 : 0)
   if (phasesCount === 3) return 1
   if (phasesCount > 0) return phasesCount / 3
   return 0
@@ -214,16 +220,23 @@ export function subjectExams(reminders: Reminder[], subjectId: string): Reminder
 
 /** Próximo examen pendiente (hoy o futuro). */
 export function nextExam(reminders: Reminder[], subjectId?: string): Reminder | undefined {
-  return reminders
-    .filter(
-      (r) =>
-        isExamReminder(r) &&
-        !r.done &&
-        (subjectId === undefined || r.subjectId === subjectId) &&
-        (daysLeft(r.date) ?? -1) >= 0
-    )
-    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))[0]
+  let best: Reminder | undefined
+  let bestDate = ''
+  for (const r of reminders) {
+    if (r.done || !isExamReminder(r)) continue
+    if (subjectId !== undefined && r.subjectId !== subjectId) continue
+    const d = daysLeft(r.date)
+    if (d === null || d < 0) continue
+    const rDate = r.date ?? ''
+    if (!best || rDate.localeCompare(bestDate) < 0) {
+      best = r
+      bestDate = rDate
+    }
+  }
+  return best
 }
+
+const SCORE_FMT = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 
 /** Porcentaje de una práctica (null si no tiene nota). */
 export const pct = (p: PracticeAttempt): number | null =>
@@ -246,17 +259,26 @@ export function practiceStats(list: PracticeAttempt[]): {
   best: number | null
   last: number | null
 } {
-  const scored = list.map(pct).filter((x): x is number => x !== null)
+  let sum = 0
+  let scoredCount = 0
+  let best: number | null = null
+  for (const p of list) {
+    const val = pct(p)
+    if (val !== null) {
+      sum += val
+      scoredCount++
+      if (best === null || val > best) best = val
+    }
+  }
   const newestFirst = sortPracticeAttempts(list)
   const lastScored = newestFirst.find((p) => pct(p) !== null)
   return {
     count: list.length,
-    avg: scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null,
-    best: scored.length ? Math.max(...scored) : null,
+    avg: scoredCount ? Math.round(sum / scoredCount) : null,
+    best,
     last: lastScored ? pct(lastScored) : null
   }
 }
 
 /** Formatea nota sin decimales innecesarios: 7.5 → "7,5" */
-export const fmtScore = (n: number): string =>
-  n.toLocaleString('es-ES', { maximumFractionDigits: 2 })
+export const fmtScore = (n: number): string => SCORE_FMT.format(n)

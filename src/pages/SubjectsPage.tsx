@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowRight,
@@ -11,12 +11,28 @@ import {
   StickyNote,
   Trash2
 } from 'lucide-react'
-import { useData } from '../context/DataContext'
+import {
+  useDataActions,
+  useNotes,
+  useReminders,
+  useSessions,
+  useSubjects
+} from '../context/DataContext'
 import { usePomodoro } from '../context/PomodoroContext'
 import { useConfirm } from '../components/ui/ConfirmProvider'
-import SubjectDetail, { type DetailTab } from '../components/subjects/SubjectDetail'
+import type { DetailTab } from '../components/subjects/SubjectDetail'
 import { daysLabel, daysLeft, formatMinutes } from '../lib/dates'
-import { nextExam, topicCounts } from '../lib/subjects'
+import { isExamReminder } from '../lib/exams'
+import { topicCounts } from '../lib/subjects'
+import { preloadableLazy } from '../lib/preloadableLazy'
+import type { Reminder } from '../shared/types'
+
+const SubjectDetailLazy = preloadableLazy(() => import('../components/subjects/SubjectDetail'))
+const SubjectDetail = SubjectDetailLazy.Component
+
+function preloadSubjectDetail(): void {
+  void SubjectDetailLazy.preload().catch(() => {})
+}
 
 const COLORS = ['#b8a4f0', '#f0a4c0', '#9fe0c4', '#9fcdf0', '#f0bfa0', '#f0e09f']
 
@@ -35,9 +51,19 @@ export default function SubjectsPage({
   initialNoteId = null,
   onOpenNotes
 }: SubjectsPageProps): React.JSX.Element {
-  const { subjects, notes, reminders, sessions, addSubject, deleteSubject } = useData()
+  const subjects = useSubjects()
+  const notes = useNotes()
+  const reminders = useReminders()
+  const sessions = useSessions()
+  const { addSubject, deleteSubject } = useDataActions()
   const pomo = usePomodoro()
   const askConfirm = useConfirm()
+
+  // Precarga la vista detalle justo tras pintar el listado para que abrir una asignatura sea instantáneo
+  useEffect(() => {
+    const raf = requestAnimationFrame(preloadSubjectDetail)
+    return () => cancelAnimationFrame(raf)
+  }, [])
   const [selectedState, setSelectedState] = useState<{
     subjectId: string
     tab?: DetailTab
@@ -77,19 +103,41 @@ export default function SubjectsPage({
     return { noteCount, minutes }
   }, [notes, sessions])
 
+  const nextExamBySubject = useMemo(() => {
+    const map = new Map<string, Reminder>()
+    for (const r of reminders) {
+      if (r.done || !r.subjectId || !isExamReminder(r)) continue
+      const d = daysLeft(r.date)
+      if (d === null || d < 0) continue
+      const cur = map.get(r.subjectId)
+      if (!cur || (r.date ?? '').localeCompare(cur.date ?? '') < 0) {
+        map.set(r.subjectId, r)
+      }
+    }
+    return map
+  }, [reminders])
+
   // Si hay una asignatura seleccionada, mostramos su vista detalle dedicada
   if (selectedSubject) {
     return (
-      <SubjectDetail
-        key={selectedSubject.id}
-        subject={selectedSubject}
-        initialTab={selectedState?.tab}
-        initialNoteId={selectedState?.noteId}
-        initialDocId={selectedState?.docId}
-        onBack={() => setSelectedState(null)}
-        onSelectSubject={(id) => setSelectedState({ subjectId: id, tab: selectedState?.tab })}
-        onOpenNotes={onOpenNotes}
-      />
+      <Suspense
+        fallback={
+          <div role="status" className="flex h-40 items-center justify-center text-xs text-muted">
+            Cargando…
+          </div>
+        }
+      >
+        <SubjectDetail
+          key={selectedSubject.id}
+          subject={selectedSubject}
+          initialTab={selectedState?.tab}
+          initialNoteId={selectedState?.noteId}
+          initialDocId={selectedState?.docId}
+          onBack={() => setSelectedState(null)}
+          onSelectSubject={(id) => setSelectedState({ subjectId: id, tab: selectedState?.tab })}
+          onOpenNotes={onOpenNotes}
+        />
+      </Suspense>
     )
   }
 
@@ -191,7 +239,7 @@ export default function SubjectsPage({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {subjects.map((s) => {
           const counts = topicCounts(s)
-          const exam = nextExam(reminders, s.id)
+          const exam = nextExamBySubject.get(s.id)
           const examDays = exam ? daysLeft(exam.date) : null
           const noteCount = stats.noteCount.get(s.id) ?? 0
           const minutes = stats.minutes.get(s.id) ?? 0
@@ -202,6 +250,7 @@ export default function SubjectsPage({
               layout
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
+              onMouseEnter={preloadSubjectDetail}
               className="glass group relative flex flex-col justify-between gap-4 overflow-hidden p-5 transition-all duration-200 focus-within:border-accent hover:-translate-y-0.5 hover:border-accent hover:shadow-lg"
             >
               <div

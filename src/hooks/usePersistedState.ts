@@ -5,6 +5,42 @@ type Updater<T> = T | ((prev: T) => T)
 
 const fallbackKey = (key: string): string => `study-center:store-fallback:${key}`
 
+let initialBatchPromise: Promise<StoreSchema> | null = null
+let initialBatchExpired = false
+
+/** Precarga o invalida la caché de lectura en lote al cambiar de cuenta. */
+export function primePersistedBatch(data: StoreSchema | null): void {
+  if (data) {
+    initialBatchExpired = false
+    initialBatchPromise = Promise.resolve(data)
+  } else {
+    initialBatchExpired = false
+    initialBatchPromise = null
+  }
+}
+
+function readInitialKey<K extends StoreKey>(key: K): Promise<StoreSchema[K]> {
+  const readAll = window.api?.store?.readAll
+  if (typeof readAll === 'function' && !initialBatchExpired) {
+    if (!initialBatchPromise) {
+      initialBatchPromise = readAll()
+        .then((all) => {
+          setTimeout(() => {
+            initialBatchExpired = true
+            initialBatchPromise = null
+          }, 1500)
+          return all
+        })
+        .catch((err) => {
+          initialBatchPromise = null
+          throw err
+        })
+    }
+    return initialBatchPromise.then((all) => all[key])
+  }
+  return window.api.store.read(key)
+}
+
 /**
  * Estado React respaldado por el store local (IPC).
  * - Carga al montar y expone `ready`.
@@ -28,8 +64,7 @@ export function usePersistedState<K extends StoreKey>(
 
   useEffect(() => {
     let cancelled = false
-    window.api.store
-      .read(key)
+    readInitialKey(key)
       .then((data) => {
         if (cancelled) return
         let finalData = data

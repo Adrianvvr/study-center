@@ -3,7 +3,15 @@ import { basename, join, win32 } from 'path'
 import { promises as fs, mkdirSync, writeFileSync } from 'fs'
 import { is } from '@electron-toolkit/utils'
 import { IPC } from '../../src/shared/types'
-import { dataDir, isStoreKey, readStore, writeStore, writeStoreSync } from './store'
+import {
+  dataDir,
+  isStoreKey,
+  readAllStores,
+  readStore,
+  setStoreScope,
+  writeStore,
+  writeStoreSync
+} from './store'
 
 const AUDIO_EXT = ['.mp3', '.ogg', '.wav', '.m4a', '.flac']
 
@@ -26,6 +34,15 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.storeRead, (_e, key: unknown) => {
     if (!isStoreKey(key)) throw new Error(`Clave inválida: ${String(key)}`)
     return readStore(key)
+  })
+
+  ipcMain.handle(IPC.storeReadAll, () => readAllStores())
+
+  ipcMain.handle(IPC.storeSetScope, (_e, userId: unknown) => {
+    if (userId !== null && typeof userId !== 'string') {
+      throw new Error('userId inválido')
+    }
+    return setStoreScope(userId)
   })
 
   ipcMain.handle(IPC.storeWrite, async (_e, key: unknown, value: unknown) => {
@@ -149,7 +166,7 @@ export function registerIpcHandlers(): void {
     }
   })
 
-  let annDirReady = false
+  let annDirReadyFor = ''
 
   ipcMain.handle(IPC.pdfRead, async (_e, p: unknown) => {
     try {
@@ -168,9 +185,10 @@ export function registerIpcHandlers(): void {
     }
   })
   ipcMain.handle(IPC.annSave, async (_e, id: string, data: unknown) => {
-    if (!annDirReady) {
-      await fs.mkdir(annDir(), { recursive: true })
-      annDirReady = true
+    const dir = annDir()
+    if (annDirReadyFor !== dir) {
+      await fs.mkdir(dir, { recursive: true })
+      annDirReadyFor = dir
     }
     const tmp = annFile(id) + '.tmp'
     await fs.writeFile(tmp, JSON.stringify(data), 'utf-8')
@@ -180,9 +198,10 @@ export function registerIpcHandlers(): void {
   // Síncrono: garantiza el guardado al cerrar la ventana
   ipcMain.on(IPC.annSaveSync, (e, id: string, data: unknown) => {
     try {
-      if (!annDirReady) {
-        mkdirSync(annDir(), { recursive: true })
-        annDirReady = true
+      const dir = annDir()
+      if (annDirReadyFor !== dir) {
+        mkdirSync(dir, { recursive: true })
+        annDirReadyFor = dir
       }
       writeFileSync(annFile(id), JSON.stringify(data), 'utf-8')
       e.returnValue = true

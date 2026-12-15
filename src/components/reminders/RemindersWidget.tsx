@@ -1,14 +1,14 @@
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, Sparkles, X } from 'lucide-react'
-import { useData } from '../../context/DataContext'
+import { useDataActions, useReminders, useSubjects } from '../../context/DataContext'
 import { useDialogA11y } from '../../hooks/useDialogA11y'
 import { EXAM_ALERT_DAYS, isExamReminder, upcomingExams } from '../../lib/exams'
 import ReminderForm from './ReminderForm'
 import ReminderItem from './ReminderItem'
 
 /** Disparador de la barra lateral: campana (animada si hay examen cercano) + contadores. */
-export function RemindersTrigger({
+export const RemindersTrigger = memo(function RemindersTrigger({
   compact,
   open,
   onToggle
@@ -17,14 +17,15 @@ export function RemindersTrigger({
   open: boolean
   onToggle: () => void
 }): React.JSX.Element {
-  const { reminders } = useData()
-  const { pending, soon } = useMemo(
-    () => ({
-      pending: reminders.filter((r) => !r.done).length,
+  const reminders = useReminders()
+  const { pending, soon } = useMemo(() => {
+    let pendingCount = 0
+    for (const r of reminders) if (!r.done) pendingCount++
+    return {
+      pending: pendingCount,
       soon: upcomingExams(reminders, EXAM_ALERT_DAYS).length
-    }),
-    [reminders]
-  )
+    }
+  }, [reminders])
 
   return (
     <button
@@ -62,26 +63,24 @@ export function RemindersTrigger({
       )}
     </button>
   )
-}
+})
 
-/**
- * Cajón lateral de recordatorios y exámenes. Se abre desde la barra lateral
- * (o con Ctrl+Mayús+R) y, al ser temporal, nunca tapa de forma permanente el contenido.
- */
-export default function RemindersWidget({
-  open,
-  onClose
-}: {
-  open: boolean
-  onClose: () => void
-}): React.JSX.Element {
-  const { reminders, addReminder, deleteReminder } = useData()
+function RemindersDrawerPanel({ onClose }: { onClose: () => void }): React.JSX.Element {
+  const reminders = useReminders()
+  const subjects = useSubjects()
+  const { addReminder, deleteReminder } = useDataActions()
   const drawerRef = useRef<HTMLElement>(null)
-  useDialogA11y(open, onClose, drawerRef)
+  useDialogA11y(true, onClose, drawerRef)
 
-  const { completedNonExams, sorted } = useMemo(() => {
+  const subjectById = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects])
+
+  const { completedNonExams, sorted, pendingCount } = useMemo(() => {
     const compNonEx: typeof reminders = []
-    for (const r of reminders) if (r.done && !isExamReminder(r)) compNonEx.push(r)
+    let pending = 0
+    for (const r of reminders) {
+      if (!r.done) pending++
+      else if (!isExamReminder(r)) compNonEx.push(r)
+    }
     const list = [...reminders].sort((a, b) => {
       if (a.done !== b.done) return a.done ? 1 : -1
       const aExam = isExamReminder(a)
@@ -89,77 +88,92 @@ export default function RemindersWidget({
       if (aExam !== bExam) return aExam ? -1 : 1
       return (a.date ?? '9999').localeCompare(b.date ?? '9999')
     })
-    return { completedNonExams: compNonEx, sorted: list }
+    return { completedNonExams: compNonEx, sorted: list, pendingCount: pending }
   }, [reminders])
 
-  const pendingCount = reminders.filter((r) => !r.done).length
-
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          {/* Clic fuera para cerrar (transparente: no oscurece la vista) */}
-          <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
-          <motion.aside
-            ref={drawerRef}
-            key="reminders-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Recordatorios y exámenes"
-            tabIndex={-1}
-            initial={{ opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 24 }}
-            transition={{ duration: 0.18 }}
-            className="glass fixed top-3 right-3 bottom-3 z-50 flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
+    <>
+      {/* Clic fuera para cerrar (transparente: no oscurece la vista) */}
+      <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
+      <motion.aside
+        ref={drawerRef}
+        key="reminders-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Recordatorios y exámenes"
+        tabIndex={-1}
+        initial={{ opacity: 0, x: 24 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: 24 }}
+        transition={{ duration: 0.18 }}
+        className="glass fixed top-3 right-3 bottom-3 z-50 flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
+      >
+        <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+          <Bell size={17} className="text-accent-strong" />
+          <h2 className="flex-1 text-sm font-semibold">Recordatorios</h2>
+          {pendingCount > 0 && (
+            <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg">
+              {pendingCount} pendientes
+            </span>
+          )}
+          {completedNonExams.length > 0 && (
+            <button
+              type="button"
+              onClick={() => completedNonExams.forEach((r) => deleteReminder(r.id))}
+              title={`Limpiar ${completedNonExams.length} recordatorio(s) ya completado(s)`}
+              className="flex items-center gap-1 rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+            >
+              <Sparkles size={11} /> Limpiar ({completedNonExams.length})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar recordatorios"
+            className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink"
           >
-            <header className="flex items-center gap-2 border-b border-line px-4 py-3">
-              <Bell size={17} className="text-accent-strong" />
-              <h2 className="flex-1 text-sm font-semibold">Recordatorios</h2>
-              {pendingCount > 0 && (
-                <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg">
-                  {pendingCount} pendientes
-                </span>
-              )}
-              {completedNonExams.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => completedNonExams.forEach((r) => deleteReminder(r.id))}
-                  title={`Limpiar ${completedNonExams.length} recordatorio(s) ya completado(s)`}
-                  className="flex items-center gap-1 rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
-                >
-                  <Sparkles size={11} /> Limpiar ({completedNonExams.length})
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Cerrar recordatorios"
-                className="rounded-lg p-1 text-muted transition hover:bg-accent-soft hover:text-ink"
-              >
-                <X size={16} />
-              </button>
-            </header>
+            <X size={16} />
+          </button>
+        </header>
 
-            <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-2">
-              {sorted.length === 0 && (
-                <li className="px-1 py-6 text-center text-xs text-muted">Nada pendiente ✨</li>
-              )}
-              {sorted.map((r) => (
-                <ReminderItem key={r.id} r={r} showSubject={true} />
-              ))}
-            </ul>
+        <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 py-2">
+          {sorted.length === 0 && (
+            <li className="px-1 py-6 text-center text-xs text-muted">Nada pendiente ✨</li>
+          )}
+          {sorted.map((r) => (
+            <ReminderItem
+              key={r.id}
+              r={r}
+              showSubject={true}
+              subject={r.subjectId ? subjectById.get(r.subjectId) : undefined}
+            />
+          ))}
+        </ul>
 
-            <div className="border-t border-line p-3">
-              <ReminderForm
-                initial={{ title: '', date: null, isExam: false, subjectId: null }}
-                onSubmit={(d) => addReminder(d)}
-                placeholder="Nuevo recordatorio…"
-              />
-            </div>
-          </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
+        <div className="border-t border-line p-3">
+          <ReminderForm
+            initial={{ title: '', date: null, isExam: false, subjectId: null }}
+            onSubmit={(d) => addReminder(d)}
+            placeholder="Nuevo recordatorio…"
+          />
+        </div>
+      </motion.aside>
+    </>
   )
 }
+
+/**
+ * Cajón lateral de recordatorios y exámenes. Se abre desde la barra lateral
+ * (o con Ctrl+Mayús+R) y, al ser temporal, nunca tapa de forma permanente el contenido.
+ */
+const RemindersWidget = memo(function RemindersWidget({
+  open,
+  onClose
+}: {
+  open: boolean
+  onClose: () => void
+}): React.JSX.Element {
+  return <AnimatePresence>{open && <RemindersDrawerPanel onClose={onClose} />}</AnimatePresence>
+})
+
+export default RemindersWidget

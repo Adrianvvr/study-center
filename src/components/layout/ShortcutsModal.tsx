@@ -1,10 +1,10 @@
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Keyboard, X } from 'lucide-react'
 import ShortcutsList from './ShortcutsList'
 import { useDialogA11y } from '../../hooks/useDialogA11y'
 
-export default function ShortcutsModal({
+const ShortcutsModal = memo(function ShortcutsModal({
   open,
   onClose
 }: {
@@ -57,4 +57,6 @@ export default function ShortcutsModal({
       )}
     </AnimatePresence>
   )
-}
+})
+
+export default ShortcutsModal

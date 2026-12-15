@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CalendarDays, Check, GraduationCap, Plus, X } from 'lucide-react'
-import { useData } from '../../context/DataContext'
+import { useSubjects } from '../../context/DataContext'
 import {
   addDays,
   daysLeft,
@@ -46,7 +46,7 @@ export default function ReminderForm({
   lockSubject?: boolean
   placeholder?: string
 }): React.JSX.Element {
-  const { subjects } = useData()
+  const subjects = useSubjects()
   const [title, setTitle] = useState(initial.title)
   const [date, setDate] = useState(initial.date ?? '')
   const [time, setTime] = useState(initial.time ?? '')

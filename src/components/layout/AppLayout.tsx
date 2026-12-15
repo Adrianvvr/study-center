@@ -1,11 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Undo2, X } from 'lucide-react'
 import Sidebar from './Sidebar'
 import RemindersWidget from '../reminders/RemindersWidget'
 import { useSettings } from '../../context/SettingsContext'
-import { useData } from '../../context/DataContext'
+import { useUndo } from '../../context/DataContext'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
+import { preloadableLazy } from '../../lib/preloadableLazy'
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts'
 import { useExamAlerts } from '../../hooks/useExamAlerts'
 import ExamBanner from '../reminders/ExamBanner'
@@ -17,13 +18,34 @@ import PomodoroDrawer, { FloatingPomodoroPill } from '../pomodoro/PomodoroDrawer
 import ErrorBoundary from '../ui/ErrorBoundary'
 import CommandPalette, { type SubjectOpenOpts } from './CommandPalette'
 
-// El resto de páginas se cargan bajo demanda al visitarlas
-const AgendaPage = lazy(() => import('../../pages/AgendaPage'))
-const SettingsPage = lazy(() => import('../../pages/SettingsPage'))
-const NotesPage = lazy(() => import('../../pages/NotesPage'))
-const MotivationPage = lazy(() => import('../../pages/MotivationPage'))
-const PomodoroPage = lazy(() => import('../../pages/PomodoroPage'))
-const SubjectsPage = lazy(() => import('../../pages/SubjectsPage'))
+// Páginas perezosas con salto síncrono cuando ya están precargadas (0 ms de Suspense)
+const AgendaLazy = preloadableLazy(() => import('../../pages/AgendaPage'))
+const SettingsLazy = preloadableLazy(() => import('../../pages/SettingsPage'))
+const NotesLazy = preloadableLazy(() => import('../../pages/NotesPage'))
+const MotivationLazy = preloadableLazy(() => import('../../pages/MotivationPage'))
+const PomodoroLazy = preloadableLazy(() => import('../../pages/PomodoroPage'))
+const SubjectsLazy = preloadableLazy(() => import('../../pages/SubjectsPage'))
+
+const AgendaPage = AgendaLazy.Component
+const SettingsPage = SettingsLazy.Component
+const NotesPage = NotesLazy.Component
+const MotivationPage = MotivationLazy.Component
+const PomodoroPage = PomodoroLazy.Component
+const SubjectsPage = SubjectsLazy.Component
+
+const PAGE_PRELOADERS: Partial<Record<PageId, () => Promise<void>>> = {
+  agenda: AgendaLazy.preload,
+  subjects: SubjectsLazy.preload,
+  notes: NotesLazy.preload,
+  pomodoro: PomodoroLazy.preload,
+  motivation: MotivationLazy.preload,
+  settings: SettingsLazy.preload
+}
+
+function preloadPage(id: PageId): void {
+  const fn = PAGE_PRELOADERS[id]
+  if (fn) void fn().catch(() => {})
+}
 
 interface NotesNavTarget {
   seq: number
@@ -35,6 +57,42 @@ interface SubjectsNavTarget extends SubjectOpenOpts {
   seq: number
   subjectId: string | null
 }
+
+const UndoToast = memo(function UndoToast(): React.JSX.Element {
+  const { undoItem, dismissUndo } = useUndo()
+  return (
+    <AnimatePresence>
+      {undoItem && (
+        <motion.div
+          key={undoItem.id}
+          role="status"
+          aria-live="polite"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 16 }}
+          className="glass fixed bottom-4 left-4 z-50 flex items-center gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:left-24"
+        >
+          <span className="max-w-60 truncate text-ink">Eliminado: {undoItem.label}</span>
+          <button
+            type="button"
+            onClick={undoItem.restore}
+            className="flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 font-semibold text-bg transition hover:opacity-90"
+          >
+            <Undo2 size={13} /> Deshacer
+          </button>
+          <button
+            type="button"
+            onClick={dismissUndo}
+            aria-label="Cerrar aviso"
+            className="rounded p-0.5 text-muted hover:text-ink"
+          >
+            <X size={13} />
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+})
 
 function renderPage(
   page: PageId,
@@ -92,22 +150,44 @@ export default function AppLayout(): React.JSX.Element {
   const [searchOpen, setSearchOpen] = useState(false)
   const [remindersOpen, setRemindersOpen] = useState(false)
   const { settings, update, toggleTheme } = useSettings()
-  const { undoItem, dismissUndo } = useData()
   const pomo = usePomodoro()
   const layout = settings.layout
   const focus = layout === 'focus'
   const layoutBeforeFocus = useRef<typeof layout>('default')
+  const { closePanel, togglePanel } = pomo
+  const pageRef = useRef(page)
+  const panelOpenRef = useRef(pomo.panelOpen)
+  useEffect(() => {
+    pageRef.current = page
+    panelOpenRef.current = pomo.panelOpen
+  }, [page, pomo.panelOpen])
 
-  const setFocus = (on: boolean): void => {
-    if (on) {
-      if (!focus) layoutBeforeFocus.current = layout
-      update({ layout: 'focus' })
-    } else {
-      update({
-        layout: layoutBeforeFocus.current === 'focus' ? 'default' : layoutBeforeFocus.current
-      })
-    }
-  }
+  // Precarga silenciosa de las páginas perezosas justo tras el primer pintado
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      preloadPage('agenda')
+      preloadPage('subjects')
+      preloadPage('notes')
+      preloadPage('pomodoro')
+      preloadPage('motivation')
+      preloadPage('settings')
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  const setFocus = useCallback(
+    (on: boolean): void => {
+      if (on) {
+        if (!focus) layoutBeforeFocus.current = layout
+        update({ layout: 'focus' })
+      } else {
+        update({
+          layout: layoutBeforeFocus.current === 'focus' ? 'default' : layoutBeforeFocus.current
+        })
+      }
+    },
+    [focus, layout, update]
+  )
 
   useExamAlerts()
 
@@ -124,43 +204,61 @@ export default function AppLayout(): React.JSX.Element {
     }
   }, [page, notesNav.seq, subjectsNav.seq, pomo.running])
 
-  const openNotes = (opts?: { noteId?: string; subjectId?: string }): void => {
+  const openNotes = useCallback((opts?: { noteId?: string; subjectId?: string }): void => {
+    preloadPage('notes')
     setNotesNav((prev) => ({
       seq: prev.seq + 1,
       noteId: opts?.noteId ?? null,
       subjectId: opts?.subjectId ?? null
     }))
     setPage('notes')
-  }
+  }, [])
 
-  const openSubject = (subjectId: string, opts?: SubjectOpenOpts): void => {
+  const openSubject = useCallback((subjectId: string, opts?: SubjectOpenOpts): void => {
+    preloadPage('subjects')
     setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId, ...opts }))
     setPage('subjects')
-  }
+  }, [])
 
-  const navigate = (nextPage: PageId): void => {
-    if (nextPage === 'pomodoro') {
-      pomo.closePanel()
-    } else if (nextPage === 'notes') {
-      setNotesNav((prev) => ({ seq: prev.seq + 1, noteId: null, subjectId: null }))
-    } else if (nextPage === 'subjects') {
-      setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId: null }))
-    }
-    setPage(nextPage)
-  }
+  const navigate = useCallback(
+    (nextPage: PageId): void => {
+      preloadPage(nextPage)
+      if (nextPage === 'pomodoro') {
+        closePanel()
+      } else if (nextPage === 'notes') {
+        setNotesNav((prev) => ({ seq: prev.seq + 1, noteId: null, subjectId: null }))
+      } else if (nextPage === 'subjects') {
+        setSubjectsNav((prev) => ({ seq: prev.seq + 1, subjectId: null }))
+      }
+      setPage(nextPage)
+    },
+    [closePanel]
+  )
 
-  const toggleReminders = (): void => {
+  const toggleReminders = useCallback((): void => {
     setRemindersOpen((o) => {
-      if (!o) pomo.closePanel()
+      if (!o) closePanel()
       return !o
     })
-  }
+  }, [closePanel])
 
-  const togglePomodoroPanel = (): void => {
-    if (page === 'pomodoro') return
-    if (!pomo.panelOpen) setRemindersOpen(false)
-    pomo.togglePanel()
-  }
+  const togglePomodoroPanel = useCallback((): void => {
+    if (pageRef.current === 'pomodoro') return
+    if (!panelOpenRef.current) setRemindersOpen(false)
+    togglePanel()
+  }, [togglePanel])
+
+  const openHelp = useCallback(() => setHelpOpen(true), [])
+  const closeHelp = useCallback(() => setHelpOpen(false), [])
+  const openSearch = useCallback(() => setSearchOpen(true), [])
+  const closeSearch = useCallback(() => setSearchOpen(false), [])
+  const closeReminders = useCallback(() => setRemindersOpen(false), [])
+  const openAgenda = useCallback(() => navigate('agenda'), [navigate])
+  const enterFocus = useCallback(() => setFocus(true), [setFocus])
+  const openPomodoroFullPage = useCallback(() => {
+    closePanel()
+    navigate('pomodoro')
+  }, [closePanel, navigate])
 
   useGlobalShortcuts({
     togglePomodoro: () => (pomo.running ? pomo.pause() : pomo.start()),
@@ -172,7 +270,7 @@ export default function AppLayout(): React.JSX.Element {
     toggleFocus: () => setFocus(!focus),
     toggleTheme,
     toggleHelp: () => setHelpOpen((o) => !o),
-    openSearch: () => setSearchOpen(true),
+    openSearch,
     toggleReminders: () => !focus && toggleReminders(),
     escape: () => {
       if (helpOpen) {
@@ -216,8 +314,9 @@ export default function AppLayout(): React.JSX.Element {
         <Sidebar
           page={page}
           onNavigate={navigate}
-          onHelp={() => setHelpOpen(true)}
-          onSearch={() => setSearchOpen(true)}
+          onPreloadPage={preloadPage}
+          onHelp={openHelp}
+          onSearch={openSearch}
           remindersOpen={remindersOpen}
           onToggleReminders={toggleReminders}
           pomodoroOpen={pomo.panelOpen && page !== 'pomodoro'}
@@ -236,7 +335,7 @@ export default function AppLayout(): React.JSX.Element {
               page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
             }`}
           >
-            <ExamBanner onOpenAgenda={() => navigate('agenda')} />
+            <ExamBanner onOpenAgenda={openAgenda} />
           </div>
         )}
         <AnimatePresence mode="wait">
@@ -279,57 +378,25 @@ export default function AppLayout(): React.JSX.Element {
           </div>
         )}
       </main>
-      {!focus && <RemindersWidget open={remindersOpen} onClose={() => setRemindersOpen(false)} />}
+      {!focus && <RemindersWidget open={remindersOpen} onClose={closeReminders} />}
       <PomodoroDrawer
         open={pomo.panelOpen && page !== 'pomodoro'}
         onClose={pomo.closePanel}
-        onOpenFullPage={() => {
-          pomo.closePanel()
-          navigate('pomodoro')
-        }}
+        onOpenFullPage={openPomodoroFullPage}
       />
-      <AnimatePresence>
-        {undoItem && (
-          <motion.div
-            key={undoItem.id}
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="glass fixed bottom-4 left-4 z-50 flex items-center gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:left-24"
-          >
-            <span className="max-w-60 truncate text-ink">Eliminado: {undoItem.label}</span>
-            <button
-              type="button"
-              onClick={undoItem.restore}
-              className="flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 font-semibold text-bg transition hover:opacity-90"
-            >
-              <Undo2 size={13} /> Deshacer
-            </button>
-            <button
-              type="button"
-              onClick={dismissUndo}
-              aria-label="Cerrar aviso"
-              className="rounded p-0.5 text-muted hover:text-ink"
-            >
-              <X size={13} />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <UndoToast />
       <RewardOverlay />
       <CommandPalette
         open={searchOpen}
-        onClose={() => setSearchOpen(false)}
+        onClose={closeSearch}
         onNavigate={navigate}
         onOpenSubject={openSubject}
         onOpenNotes={openNotes}
         onToggleReminders={toggleReminders}
         onTogglePomodoroPanel={togglePomodoroPanel}
-        onToggleFocus={() => setFocus(true)}
+        onToggleFocus={enterFocus}
       />
-      <ShortcutsModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <ShortcutsModal open={helpOpen} onClose={closeHelp} />
     </div>
   )
 }

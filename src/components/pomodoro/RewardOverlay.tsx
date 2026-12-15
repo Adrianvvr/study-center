@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, Sparkles, Star } from 'lucide-react'
 import { usePomodoro } from '../../context/PomodoroContext'
@@ -13,7 +13,7 @@ const MESSAGES = [
 const ICONS = [Sparkles, Star, Heart]
 
 /** Animación de recompensa al terminar una sesión de estudio. */
-export default function RewardOverlay(): React.JSX.Element {
+const RewardOverlay = memo(function RewardOverlay(): React.JSX.Element {
   const { rewardVisible, rewardId, sessions, dismissReward } = usePomodoro()
   const panelRef = useRef<HTMLDivElement>(null)
   useDialogA11y(rewardVisible, dismissReward, panelRef)
@@ -24,24 +24,23 @@ export default function RewardOverlay(): React.JSX.Element {
     return () => clearTimeout(t)
   }, [rewardVisible, rewardId, dismissReward])
 
-  // Partículas deterministas por sesión
-  const particles = useMemo(
-    () =>
-      Array.from({ length: 24 }, (_, i) => {
-        const angle = (i / 24) * Math.PI * 2 + rewardId
-        const dist = 160 + ((i * 53 + rewardId * 31) % 140)
-        return {
-          i,
-          x: Math.cos(angle) * dist,
-          y: Math.sin(angle) * dist - 40,
-          rotate: (i * 47) % 360,
-          size: 14 + ((i * 7) % 14),
-          Icon: ICONS[i % ICONS.length],
-          delay: (i % 6) * 0.04
-        }
-      }),
-    [rewardId]
-  )
+  // Partículas deterministas por sesión (solo se calculan si está visible)
+  const particles = useMemo(() => {
+    if (!rewardVisible) return []
+    return Array.from({ length: 24 }, (_, i) => {
+      const angle = (i / 24) * Math.PI * 2 + rewardId
+      const dist = 160 + ((i * 53 + rewardId * 31) % 140)
+      return {
+        i,
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist - 40,
+        rotate: (i * 47) % 360,
+        size: 14 + ((i * 7) % 14),
+        Icon: ICONS[i % ICONS.length],
+        delay: (i % 6) * 0.04
+      }
+    })
+  }, [rewardVisible, rewardId])
 
   return (
     <AnimatePresence>
@@ -101,4 +100,6 @@ export default function RewardOverlay(): React.JSX.Element {
       )}
     </AnimatePresence>
   )
-}
+})
+
+export default RewardOverlay

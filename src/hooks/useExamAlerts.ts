@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useData } from '../context/DataContext'
+import { useDataReady, useReminders } from '../context/DataContext'
 import { useSettings } from '../context/SettingsContext'
 import { daysLabel, daysLeft, localDateStr } from '../lib/dates'
 import { EXAM_NOTIFY_DAYS, isExamReminder, upcomingExams } from '../lib/exams'
@@ -19,7 +19,8 @@ function fireNotification(title: string, body: string): void {
  * Una vez al día por elemento (se recuerda en localStorage) y se reevalúa si pasa la medianoche.
  */
 export function useExamAlerts(): void {
-  const { reminders, ready } = useData()
+  const reminders = useReminders()
+  const ready = useDataReady()
   const { settings } = useSettings()
   const examEnabled = settings.examAlerts?.enabled ?? true
   const notifyDays = settings.examAlerts?.days ?? EXAM_NOTIFY_DAYS

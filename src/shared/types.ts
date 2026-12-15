@@ -265,8 +265,19 @@ export const DEFAULTS: StoreSchema = {
   agenda: {}
 }
 
+export interface AuthUser {
+  id: string
+  email: string
+  displayName: string
+  mode: 'cloud' | 'local-preview'
+}
+
+export type SyncStatus = 'local-preview' | 'synced' | 'syncing' | 'offline' | 'error'
+
 export const IPC = {
   storeRead: 'store:read',
+  storeReadAll: 'store:read-all',
+  storeSetScope: 'store:set-scope',
   storeWrite: 'store:write',
   storeWriteSync: 'store:write-sync',
   storePath: 'store:path',

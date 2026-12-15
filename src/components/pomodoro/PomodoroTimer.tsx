@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Pause, Play, RotateCcw, SkipForward } from 'lucide-react'
-import { useData } from '../../context/DataContext'
+import { useSubjects } from '../../context/DataContext'
 import { usePomodoro, useRemaining, type Phase } from '../../context/PomodoroContext'
 import { useSettings } from '../../context/SettingsContext'
 
@@ -29,7 +29,7 @@ export default function PomodoroTimer(): React.JSX.Element {
     logElapsedStudy
   } = usePomodoro()
   const remaining = useRemaining()
-  const { subjects } = useData()
+  const subjects = useSubjects()
   const perCycle = useSettings().settings.pomodoro.sessionsBeforeLongBreak
   const [savedMinNotice, setSavedMinNotice] = useState<number | null>(null)
 
