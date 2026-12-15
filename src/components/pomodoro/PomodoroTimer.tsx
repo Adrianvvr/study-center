@@ -4,10 +4,10 @@ import { useSubjects } from '../../context/DataContext'
 import { usePomodoro, useRemaining, type Phase } from '../../context/PomodoroContext'
 import { useSettings } from '../../context/SettingsContext'
 
-const PHASES: { id: Phase; label: string }[] = [
-  { id: 'study', label: 'Estudio' },
-  { id: 'short', label: 'Descanso corto' },
-  { id: 'long', label: 'Descanso largo' }
+const PHASES: { id: Phase; label: string; shortLabel: string }[] = [
+  { id: 'study', label: 'Estudio', shortLabel: 'Estudio' },
+  { id: 'short', label: 'Descanso corto', shortLabel: 'Corto' },
+  { id: 'long', label: 'Descanso largo', shortLabel: 'Largo' }
 ]
 
 const R = 120
@@ -40,12 +40,12 @@ export default function PomodoroTimer(): React.JSX.Element {
   const doneInCycle = sessions % perCycle
 
   return (
-    <section className="glass flex flex-col items-center gap-6 p-8">
+    <section className="glass flex flex-col items-center gap-4 p-4 sm:gap-5 sm:p-6 lg:p-8">
       <select
         value={subjects.some((s) => s.id === subjectId) ? (subjectId ?? '') : ''}
         onChange={(e) => setSubjectId(e.target.value || null)}
         aria-label="Asignatura que estudias"
-        className="rounded-lg border border-line bg-surface-strong px-3 py-1.5 text-sm outline-none focus:border-accent"
+        className="w-full max-w-xs truncate rounded-xl border border-line bg-surface-strong px-3 py-2 text-sm outline-none focus:border-accent"
       >
         <option value="">¿Qué estudias? (sin asignatura)</option>
         {subjects.map((s) => (
@@ -54,23 +54,24 @@ export default function PomodoroTimer(): React.JSX.Element {
           </option>
         ))}
       </select>
-      <div role="tablist" className="flex gap-1 rounded-full bg-accent-soft p-1">
+      <div role="tablist" className="grid w-full max-w-sm grid-cols-3 gap-1 rounded-full bg-accent-soft p-1">
         {PHASES.map((p) => (
           <button
             key={p.id}
             role="tab"
             aria-selected={phase === p.id}
             onClick={() => setPhase(p.id)}
-            className={`rounded-full px-4 py-1.5 text-xs font-medium transition ${
+            className={`rounded-full px-2 py-1.5 text-center text-xs font-medium transition sm:px-3 ${
               phase === p.id ? 'bg-accent text-bg shadow' : 'text-muted hover:text-ink'
             }`}
           >
-            {p.label}
+            <span className="sm:hidden">{p.shortLabel}</span>
+            <span className="hidden sm:inline">{p.label}</span>
           </button>
         ))}
       </div>
 
-      <div className="relative h-72 w-72">
+      <div className="relative h-56 w-56 sm:h-64 sm:w-64 lg:h-72 lg:w-72">
         <svg viewBox="0 0 280 280" className="-rotate-90">
           <circle cx="140" cy="140" r={R} fill="none" stroke="var(--border)" strokeWidth="10" />
           <circle
@@ -89,22 +90,22 @@ export default function PomodoroTimer(): React.JSX.Element {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-6xl font-semibold tabular-nums">
+          <span className="text-5xl font-semibold tabular-nums sm:text-6xl">
             {mm}:{ss}
           </span>
-          <span className="mt-1 text-sm text-muted">
+          <span className="mt-1 text-xs text-muted sm:text-sm">
             {phase === 'study' ? 'Concéntrate ✨' : 'Respira y descansa ☕'}
           </span>
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 sm:gap-5">
         <button
           onClick={reset}
           aria-label="Reiniciar fase"
           title="Reiniciar fase (Alt+R)"
           aria-keyshortcuts="Alt+R"
-          className="rounded-full bg-accent-soft p-3 text-accent-strong transition hover:scale-110"
+          className="rounded-full bg-accent-soft p-3.5 text-accent-strong transition hover:scale-110"
         >
           <RotateCcw size={20} />
         </button>
@@ -113,16 +114,16 @@ export default function PomodoroTimer(): React.JSX.Element {
           aria-label={running ? 'Pausar' : 'Iniciar'}
           title={running ? 'Pausar (Espacio)' : 'Iniciar (Espacio)'}
           aria-keyshortcuts="Space"
-          className="rounded-full bg-accent p-5 text-bg shadow-lg transition hover:scale-105 active:scale-95"
+          className="rounded-full bg-accent p-4 text-bg shadow-lg transition hover:scale-105 active:scale-95 sm:p-5"
         >
-          {running ? <Pause size={28} /> : <Play size={28} />}
+          {running ? <Pause size={26} /> : <Play size={26} />}
         </button>
         <button
           onClick={skip}
           aria-label="Saltar fase"
           title="Saltar fase (Alt+S)"
           aria-keyshortcuts="Alt+S"
-          className="rounded-full bg-accent-soft p-3 text-accent-strong transition hover:scale-110"
+          className="rounded-full bg-accent-soft p-3.5 text-accent-strong transition hover:scale-110"
         >
           <SkipForward size={20} />
         </button>

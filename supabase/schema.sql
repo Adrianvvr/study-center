@@ -170,19 +170,23 @@ drop policy if exists "agenda_days_own" on public.agenda_days;
 create policy "agenda_days_own" on public.agenda_days
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
--- 8. Metadatos de documentos PDF (los binarios permanecen locales por rendimiento/cuota)
+-- 8. Metadatos de documentos PDF (binarios sincronizados vía Supabase Storage)
 create table if not exists public.pdf_documents (
   user_id uuid not null references auth.users (id) on delete cascade,
   id text not null,
   subject_id text not null,
   name text not null,
   local_path text,
+  storage_path text,
   size bigint not null default 0,
   pages integer,
   added_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (user_id, id)
 );
+
+alter table public.pdf_documents
+  add column if not exists storage_path text;
 
 create index if not exists idx_pdf_documents_user_subject on public.pdf_documents (user_id, subject_id);
 alter table public.pdf_documents enable row level security;
@@ -223,3 +227,53 @@ exception
   when duplicate_object then null;
   when undefined_object then null;
 end $$;
+
+-- 11. Bucket privado de Storage para PDFs (máximo 50 MB por archivo)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'study-pdfs',
+  'study-pdfs',
+  false,
+  52428800,
+  array['application/pdf']
+)
+on conflict (id) do update
+  set public = false,
+      file_size_limit = 52428800,
+      allowed_mime_types = array['application/pdf'];
+
+drop policy if exists "study_pdfs_select_own" on storage.objects;
+create policy "study_pdfs_select_own" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'study-pdfs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "study_pdfs_insert_own" on storage.objects;
+create policy "study_pdfs_insert_own" on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'study-pdfs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "study_pdfs_update_own" on storage.objects;
+create policy "study_pdfs_update_own" on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'study-pdfs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'study-pdfs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "study_pdfs_delete_own" on storage.objects;
+create policy "study_pdfs_delete_own" on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'study-pdfs'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );

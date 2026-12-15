@@ -1,19 +1,22 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  buildPdfStoragePath,
   computeCollectionDiff,
   loadOutbox,
   mapAgendaToRow,
   mapNoteToRow,
+  mapPdfDocToRow,
   mapRowToAgendaEntry,
   mapRowToNote,
+  mapRowToPdfDoc,
   mapRowToSubject,
   mapSubjectToRow,
   sanitizeSettingsForCloud,
   saveOutbox,
   type OutboxOp
 } from '../src/lib/cloudSync'
-import { DEFAULT_SETTINGS, type Note, type Subject } from '../src/shared/types'
+import { DEFAULT_SETTINGS, type Note, type PdfDocMeta, type Subject } from '../src/shared/types'
 
 describe('src/lib/cloudSync', () => {
   beforeEach(() => {
@@ -94,5 +97,26 @@ describe('src/lib/cloudSync', () => {
 
     saveOutbox('user-a', [])
     expect(loadOutbox('user-a')).toEqual([])
+  })
+
+  it('conserva storagePath <-> storage_path y construye la ruta en Supabase Storage', () => {
+    const path = buildPdfStoragePath('user-1', 'doc-99')
+    expect(path).toBe('user-1/doc-99.pdf')
+
+    const doc: PdfDocMeta = {
+      id: 'doc-99',
+      subjectId: 'sub-1',
+      name: 'Tema1.pdf',
+      path: 'C:/apuntes/Tema1.pdf',
+      storagePath: path,
+      size: 12345,
+      pages: 14,
+      addedAt: '2026-12-15T10:00:00.000Z'
+    }
+    const row = mapPdfDocToRow('user-1', doc)
+    expect(row.storage_path).toBe('user-1/doc-99.pdf')
+
+    const roundTrip = mapRowToPdfDoc(row)
+    expect(roundTrip).toEqual(doc)
   })
 })

@@ -22,7 +22,10 @@ import {
 } from './DataContext'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import {
+  MAX_CLOUD_PDF_BYTES,
+  buildPdfStoragePath,
   computeCollectionDiff,
+  deletePdfBinary,
   executeOutboxOp,
   flushOutbox,
   loadOutbox,
@@ -36,15 +39,18 @@ import {
   pushFullSnapshot,
   sanitizeSettingsForCloud,
   saveOutbox,
+  uploadPdfBinary,
   type CloudSnapshot,
   type OutboxOp
 } from '../lib/cloudSync'
 import {
+  getLocalDocData,
   listAllDocs,
   loadAnnotations,
   onPdfStoreEvent,
   restoreDocsMeta,
-  saveAnnotations
+  saveAnnotations,
+  updateDoc
 } from '../lib/pdfStore'
 
 interface SyncCtx {
@@ -80,24 +86,47 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
   const baselineRef = useRef<CloudSnapshot | null>(null)
   const hydratedRef = useRef(false)
   const applyingRemoteRef = useRef(false)
+  const lastVisibleSyncRef = useRef<number>(0)
+
+  const ensurePdfUploadedToCloud = useCallback(
+    async (userId: string, doc: PdfDocMeta): Promise<PdfDocMeta> => {
+      if (doc.storagePath || doc.size > MAX_CLOUD_PDF_BYTES) return doc
+      try {
+        const bytes = await getLocalDocData(doc)
+        if (!bytes || bytes.byteLength === 0 || bytes.byteLength > MAX_CLOUD_PDF_BYTES) return doc
+        const storagePath = await uploadPdfBinary(userId, doc.id, bytes)
+        if (!storagePath) return doc
+        await updateDoc(doc.id, { storagePath }, true).catch(() => {})
+        return { ...doc, storagePath }
+      } catch {
+        return doc
+      }
+    },
+    []
+  )
 
   const applyRemoteSnapshot = useCallback(
     async (remote: CloudSnapshot) => {
       applyingRemoteRef.current = true
       try {
-        // Preservar ruta local de PDFs ya vinculados en este equipo
+        // Preservar ruta local y storagePath de PDFs ya vinculados en este equipo
         const localDocs = await listAllDocs().catch(() => [] as PdfDocMeta[])
         const localPathById = new Map<string, string>()
         const localPathByName = new Map<string, string>()
+        const localStoragePathById = new Map<string, string>()
         for (const d of localDocs) {
           if (d.path) {
             localPathById.set(d.id, d.path)
             localPathByName.set(d.name.toLowerCase(), d.path)
           }
+          if (d.storagePath) {
+            localStoragePathById.set(d.id, d.storagePath)
+          }
         }
         const mergedDocs = remote.pdfDocs.map((d) => ({
           ...d,
-          path: localPathById.get(d.id) ?? localPathByName.get(d.name.toLowerCase()) ?? d.path
+          path: localPathById.get(d.id) ?? localPathByName.get(d.name.toLowerCase()) ?? d.path,
+          storagePath: d.storagePath ?? localStoragePathById.get(d.id)
         }))
 
         const mergedSettings = {
@@ -155,9 +184,32 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
 
       if (hasRemoteData) {
         await applyRemoteSnapshot(remote)
+        // Subir en segundo plano PDFs locales que aún no tienen copia en Storage
+        const docsWithoutCloud = remote.pdfDocs.filter((d) => !d.storagePath)
+        if (docsWithoutCloud.length > 0) {
+          const localDocs = await listAllDocs().catch(() => [] as PdfDocMeta[])
+          const localById = new Map(localDocs.map((d) => [d.id, d]))
+          const backfilled: PdfDocMeta[] = []
+          for (const d of docsWithoutCloud) {
+            const localCandidate = localById.get(d.id) ?? d
+            const uploaded = await ensurePdfUploadedToCloud(user.id, localCandidate)
+            if (uploaded.storagePath) backfilled.push(uploaded)
+          }
+          if (backfilled.length > 0) {
+            await executeOutboxOp(user.id, {
+              kind: 'upsert',
+              table: 'pdf_documents',
+              onConflict: 'user_id,id',
+              rows: backfilled.map((d) => mapPdfDocToRow(user.id, d))
+            }).catch(() => {})
+          }
+        }
       } else {
         // Primera subida si la cuenta en Supabase está vacía y hay datos locales
-        const localDocs = await listAllDocs().catch(() => [] as PdfDocMeta[])
+        const rawLocalDocs = await listAllDocs().catch(() => [] as PdfDocMeta[])
+        const localDocs = await Promise.all(
+          rawLocalDocs.map((d) => ensurePdfUploadedToCloud(user.id, d))
+        )
         const localAnn: Record<string, (typeof remote.pdfAnnotations)[string]> = {}
         for (const d of localDocs) {
           const a = await loadAnnotations(d.id).catch(() => ({}))
@@ -178,6 +230,7 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
       }
 
       hydratedRef.current = true
+      lastVisibleSyncRef.current = Date.now()
       setLastSyncedAt(new Date().toISOString())
       setStatus(remaining.length > 0 ? 'offline' : 'synced')
     } catch (err) {
@@ -189,6 +242,7 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
     user,
     isCloudConfigured,
     applyRemoteSnapshot,
+    ensurePdfUploadedToCloud,
     settings,
     subjects,
     notes,
@@ -363,21 +417,27 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
     return undefined
   }, [user, isCloudConfigured, settings, subjects, notes, reminders, sessions, agenda, dispatchOps])
 
-  // Suscripción a eventos de pdfStore (metadatos y anotaciones)
+  // Suscripción a eventos de pdfStore (metadatos, binarios en Storage y anotaciones)
   useEffect(() => {
     if (!user || !isCloudConfigured) return
     return onPdfStoreEvent((ev) => {
       if (applyingRemoteRef.current) return
       if (ev.type === 'meta-upsert') {
-        void dispatchOps([
-          {
-            kind: 'upsert',
-            table: 'pdf_documents',
-            onConflict: 'user_id,id',
-            rows: [mapPdfDocToRow(user.id, ev.doc)]
-          }
-        ])
+        void (async () => {
+          const syncedDoc = navigator.onLine
+            ? await ensurePdfUploadedToCloud(user.id, ev.doc)
+            : ev.doc
+          await dispatchOps([
+            {
+              kind: 'upsert',
+              table: 'pdf_documents',
+              onConflict: 'user_id,id',
+              rows: [mapPdfDocToRow(user.id, syncedDoc)]
+            }
+          ])
+        })()
       } else if (ev.type === 'meta-delete') {
+        void deletePdfBinary(ev.storagePath ?? buildPdfStoragePath(user.id, ev.docId))
         void dispatchOps([
           { kind: 'delete', table: 'pdf_documents', keyCol: 'id', keys: [ev.docId] },
           { kind: 'delete', table: 'pdf_annotations', keyCol: 'doc_id', keys: [ev.docId] }
@@ -400,9 +460,9 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
         ])
       }
     })
-  }, [user, isCloudConfigured, dispatchOps])
+  }, [user, isCloudConfigured, dispatchOps, ensurePdfUploadedToCloud])
 
-  // Reconexión automática cuando vuelve internet
+  // Reconexión automática cuando vuelve internet o cuando la app vuelve a primer plano
   useEffect(() => {
     if (!user || !isCloudConfigured) return
     const onOnline = (): void => {
@@ -411,11 +471,20 @@ export function SyncProvider({ children }: { children: ReactNode }): React.JSX.E
     const onOffline = (): void => {
       setStatus('offline')
     }
+    const onVisibility = (): void => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return
+      const nowMs = Date.now()
+      if (nowMs - lastVisibleSyncRef.current < 15_000) return
+      lastVisibleSyncRef.current = nowMs
+      void runInitialOrManualSync()
+    }
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [user, isCloudConfigured, runInitialOrManualSync])
 

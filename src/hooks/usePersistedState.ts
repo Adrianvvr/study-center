@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { StoreKey, StoreSchema } from '../shared/types'
+import { platformAdapter } from '../services/platformAdapter'
 
 type Updater<T> = T | ((prev: T) => T)
 
@@ -20,10 +21,10 @@ export function primePersistedBatch(data: StoreSchema | null): void {
 }
 
 function readInitialKey<K extends StoreKey>(key: K): Promise<StoreSchema[K]> {
-  const readAll = window.api?.store?.readAll
-  if (typeof readAll === 'function' && !initialBatchExpired) {
+  if (platformAdapter.store.hasBatchRead() && !initialBatchExpired) {
     if (!initialBatchPromise) {
-      initialBatchPromise = readAll()
+      initialBatchPromise = platformAdapter.store
+        .readAll()
         .then((all) => {
           setTimeout(() => {
             initialBatchExpired = true
@@ -38,7 +39,7 @@ function readInitialKey<K extends StoreKey>(key: K): Promise<StoreSchema[K]> {
     }
     return initialBatchPromise.then((all) => all[key])
   }
-  return window.api.store.read(key)
+  return platformAdapter.store.read(key)
 }
 
 /**
@@ -81,7 +82,7 @@ export function usePersistedState<K extends StoreKey>(
               !Array.isArray(data)
             ) {
               finalData = { ...data, ...parsedFallback } as StoreSchema[K]
-              window.api.store.write(key, finalData).catch(() => {})
+              platformAdapter.store.write(key, finalData).catch(() => {})
             }
             localStorage.removeItem(fallbackKey(key))
           }
@@ -122,7 +123,7 @@ export function usePersistedState<K extends StoreKey>(
     if (!ready || !dirty.current) return
     const t = setTimeout(() => {
       dirty.current = false
-      window.api.store.write(key, value).catch((e) => {
+      platformAdapter.store.write(key, value).catch((e) => {
         try {
           localStorage.setItem(fallbackKey(key), JSON.stringify(value))
         } catch {
@@ -137,7 +138,7 @@ export function usePersistedState<K extends StoreKey>(
     const flushAsync = (): void => {
       if (dirty.current) {
         dirty.current = false
-        window.api.store.write(key, latest.current).catch(() => {
+        platformAdapter.store.write(key, latest.current).catch(() => {
           try {
             localStorage.setItem(fallbackKey(key), JSON.stringify(latest.current))
           } catch {
@@ -149,17 +150,14 @@ export function usePersistedState<K extends StoreKey>(
     const flushSync = (): void => {
       if (dirty.current) {
         dirty.current = false
-        const ok =
-          typeof window.api.store.writeSync === 'function'
-            ? window.api.store.writeSync(key, latest.current)
-            : false
+        const ok = platformAdapter.store.writeSync(key, latest.current)
         if (!ok) {
           try {
             localStorage.setItem(fallbackKey(key), JSON.stringify(latest.current))
           } catch {
             /* noop */
           }
-          window.api.store.write(key, latest.current).catch(() => {})
+          platformAdapter.store.write(key, latest.current).catch(() => {})
         }
       }
     }

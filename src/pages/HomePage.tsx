@@ -165,14 +165,14 @@ export default function HomePage({
   }
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="on-wallpaper px-3 py-2">
-          <h1 className="text-3xl font-semibold">
+    <div className="space-y-4 pb-8 sm:space-y-5 sm:pb-14">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="on-wallpaper px-3 py-1.5 sm:py-2">
+          <h1 className="text-xl font-semibold sm:text-3xl">
             {greeting()}
             {name ? `, ${name}` : ''}
           </h1>
-          <p className="mt-0.5 text-sm text-muted">
+          <p className="mt-0.5 text-xs text-muted sm:text-sm">
             Hoy es un buen día para avanzar un poquito más.
           </p>
         </div>
@@ -201,7 +201,7 @@ export default function HomePage({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <Stat
           label="Estudiado hoy"
           value={formatMinutes(todayMin)}
@@ -256,9 +256,9 @@ export default function HomePage({
       )}
 
       {/* Bloque principal accionable en 2 columnas equilibradas: Plan de hoy + Exámenes */}
-      <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid items-start gap-3.5 sm:gap-4 lg:grid-cols-[1.45fr_1fr]">
         {/* Panel accionable: Tu plan de hoy (conectado en vivo con la Agenda y Recordatorios) */}
-        <section className="glass space-y-3 p-5">
+        <section className="glass space-y-3 p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <ListChecks size={18} className="text-accent-strong" />
@@ -394,7 +394,7 @@ export default function HomePage({
         </section>
 
         {/* Próximos exámenes */}
-        <section className="glass space-y-3 p-5">
+        <section className="glass space-y-3 p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarClock size={18} className="shrink-0 text-accent-strong" />

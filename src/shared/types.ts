@@ -10,6 +10,8 @@ export interface PdfDocMeta {
   name: string
   /** Ruta absoluta del archivo en el equipo */
   path?: string
+  /** Ruta del PDF en Supabase Storage (<userId>/<docId>.pdf) para acceso multi-dispositivo */
+  storagePath?: string
   size: number
   /** Número de páginas (se calcula al subir; los documentos antiguos lo completan al abrirse) */
   pages?: number

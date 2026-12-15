@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Pin, Plus, Search, StickyNote, X } from 'lucide-react'
+import { ArrowLeft, Pin, Plus, Search, StickyNote, X } from 'lucide-react'
 import type { Note } from '../shared/types'
 import type { FullSubject } from '../lib/subjects'
 import { useDataActions, useNotes, useSubjects } from '../context/DataContext'
@@ -71,6 +71,7 @@ export default function NotesPage({
   const subjects = useSubjects()
   const { addNote, updateNote, deleteNote } = useDataActions()
   const [selectedId, setSelectedId] = useState<string | null>(initialNoteId)
+  const [mobileEditorOpen, setMobileEditorOpen] = useState<boolean>(Boolean(initialNoteId))
   const [justCreatedId, setJustCreatedId] = useState<string | null>(null)
   const [filter, setFilter] = useState<string>(initialSubjectFilter ?? 'all') // 'all' | 'none' | subjectId
   const [query, setQuery] = useState('')
@@ -102,6 +103,7 @@ export default function NotesPage({
     const n = addNote(filter !== 'all' && filter !== 'none' ? filter : null)
     setSelectedId(n.id)
     setJustCreatedId(n.id)
+    setMobileEditorOpen(true)
   }, [addNote, filter])
 
   const remove = useCallback((): void => {
@@ -110,7 +112,13 @@ export default function NotesPage({
     const nextNote = visible[idx + 1] ?? visible[idx - 1] ?? null
     deleteNote(current.id)
     setSelectedId(nextNote?.id ?? null)
+    if (!nextNote) setMobileEditorOpen(false)
   }, [current, visible, deleteNote])
+
+  const selectNote = useCallback((id: string): void => {
+    setSelectedId(id)
+    setMobileEditorOpen(true)
+  }, [])
 
   const handleUpdateCurrent = useCallback(
     (patch: Parameters<typeof updateNote>[1]) => {
@@ -119,10 +127,16 @@ export default function NotesPage({
     [activeId, updateNote]
   )
 
+  const showMobileEditor = mobileEditorOpen && Boolean(current)
+
   return (
-    <div className="flex h-full flex-col gap-4 pb-4 md:flex-row">
+    <div className="flex h-full flex-col gap-3 pb-2 md:flex-row md:gap-4 md:pb-4">
       {/* Columna izquierda: listado y filtros */}
-      <section className="glass flex max-h-64 w-full shrink-0 flex-col gap-3 p-4 md:max-h-none md:w-60 lg:w-72">
+      <section
+        className={`glass min-h-0 w-full flex-col gap-3 p-3.5 sm:p-4 md:flex md:w-64 md:shrink-0 lg:w-76 ${
+          showMobileEditor ? 'hidden' : 'flex flex-1 md:flex-none'
+        }`}
+      >
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold">Notas</h1>
           <button
@@ -195,14 +209,29 @@ export default function NotesPage({
               note={n}
               subject={n.subjectId ? subjectMap.get(n.subjectId) : undefined}
               isSelected={n.id === activeId}
-              onSelect={setSelectedId}
+              onSelect={selectNote}
             />
           ))}
         </ul>
       </section>
 
       {/* Panel derecho: editor limpio y directo */}
-      <section className="glass flex min-h-80 min-w-0 flex-1 flex-col p-5">
+      <section
+        className={`glass min-h-80 min-w-0 flex-1 flex-col p-3.5 sm:p-5 md:flex ${
+          showMobileEditor ? 'flex' : 'hidden'
+        }`}
+      >
+        {current && (
+          <div className="mb-2 flex items-center md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileEditorOpen(false)}
+              className="flex items-center gap-1.5 rounded-xl bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent-strong"
+            >
+              <ArrowLeft size={14} /> Todas las notas
+            </button>
+          </div>
+        )}
         {!current ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-muted">
             <StickyNote size={32} className="text-accent-strong opacity-60" />

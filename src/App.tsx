@@ -5,12 +5,14 @@ import { DataProvider, useDataReady } from './context/DataContext'
 import { PomodoroProvider } from './context/PomodoroContext'
 import { SettingsProvider, useSettings } from './context/SettingsContext'
 import { SyncProvider } from './context/SyncContext'
+import { useWidgetBridgeSync } from './hooks/useWidgetBridgeSync'
 import LoginPage from './pages/LoginPage'
 
 function AuthenticatedShell(): React.JSX.Element {
   const { user } = useAuth()
   const settings = useSettings()
   const dataReady = useDataReady()
+  useWidgetBridgeSync()
 
   // Mantener settings.userName alineado con el nombre de la cuenta para saludos y copias
   useEffect(() => {

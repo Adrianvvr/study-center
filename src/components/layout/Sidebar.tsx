@@ -1,12 +1,13 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { motion } from 'framer-motion'
-import { CloudOff, Keyboard, Pause, Play, RefreshCw, Search } from 'lucide-react'
+import { Bell, CloudOff, Keyboard, Pause, Play, RefreshCw, Search, Timer } from 'lucide-react'
 import logoUrl from '../../assets/logo.png'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
 import { useSettings } from '../../context/SettingsContext'
 import { usePomodoro, useRemaining } from '../../context/PomodoroContext'
-import { useSubjects } from '../../context/DataContext'
+import { useReminders, useSubjects } from '../../context/DataContext'
 import { useSync } from '../../context/SyncContext'
+import { EXAM_ALERT_DAYS, upcomingExams } from '../../lib/exams'
 import { RemindersTrigger } from '../reminders/RemindersWidget'
 
 interface Props {
@@ -145,7 +146,7 @@ const Sidebar = memo(function Sidebar({
 
   return (
     <aside
-      className={`glass m-2 mr-0 flex shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:p-2.5 xl:p-3 ${
+      className={`glass m-2 mr-0 hidden shrink-0 flex-col gap-2 p-2 transition-[width] duration-300 sm:m-3 sm:mr-0 sm:flex sm:p-2.5 xl:p-3 ${
         compact ? 'w-[72px] items-center' : 'w-[72px] items-center md:w-48 md:items-stretch xl:w-56'
       }`}
     >
@@ -278,6 +279,167 @@ const Sidebar = memo(function Sidebar({
         </button>
       </div>
     </aside>
+  )
+})
+
+const MOBILE_SHORT_LABELS: Record<PageId, string> = {
+  home: 'Inicio',
+  subjects: 'Temas',
+  notes: 'Notas',
+  agenda: 'Agenda',
+  pomodoro: 'Pomo',
+  motivation: 'Ánimo',
+  settings: 'Ajustes'
+}
+
+export const MobileTopBar = memo(function MobileTopBar({
+  page,
+  onSearch,
+  remindersOpen,
+  onToggleReminders,
+  pomodoroOpen,
+  onTogglePomodoroPanel
+}: {
+  page: PageId
+  onSearch: () => void
+  remindersOpen: boolean
+  onToggleReminders: () => void
+  pomodoroOpen: boolean
+  onTogglePomodoroPanel: () => void
+}): React.JSX.Element {
+  const { status: syncStatus } = useSync()
+  const { running, total } = usePomodoro()
+  const remaining = useRemaining()
+  const reminders = useReminders()
+
+  const activeOrPaused = running || remaining < total - 0.5
+  const mm = String(Math.floor(remaining / 60)).padStart(2, '0')
+  const ss = String(Math.floor(remaining % 60)).padStart(2, '0')
+  const currentLabel = NAV_ITEMS.find((item) => item.id === page)?.label ?? 'Study Center'
+
+  const { pending, soon } = useMemo(() => {
+    let pendingCount = 0
+    for (const r of reminders) if (!r.done) pendingCount++
+    return {
+      pending: pendingCount,
+      soon: upcomingExams(reminders, EXAM_ALERT_DAYS).length
+    }
+  }, [reminders])
+
+  return (
+    <header className="safe-top relative z-20 shrink-0 border-b border-line/60 bg-surface-strong/85 backdrop-blur-md sm:hidden">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <img
+            src={logoUrl}
+            alt="Study Center"
+            className="h-6 w-6 shrink-0 rounded-lg object-cover shadow-2xs"
+          />
+          <span className="truncate text-sm font-semibold text-ink">{currentLabel}</span>
+          {syncStatus === 'syncing' && (
+            <RefreshCw size={13} className="shrink-0 animate-spin text-accent-strong" />
+          )}
+          {(syncStatus === 'offline' || syncStatus === 'error') && (
+            <CloudOff
+              size={13}
+              className={`shrink-0 ${syncStatus === 'error' ? 'text-red-400' : 'text-amber-400'}`}
+            />
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {page !== 'pomodoro' && (
+            <button
+              type="button"
+              onClick={onTogglePomodoroPanel}
+              aria-expanded={pomodoroOpen}
+              aria-label="Panel rápido de Pomodoro"
+              className={`flex items-center gap-1 rounded-xl border px-2 py-1.5 text-xs font-semibold transition ${
+                pomodoroOpen || running
+                  ? 'border-accent/60 bg-accent-soft text-accent-strong'
+                  : 'border-line/70 bg-surface text-muted'
+              }`}
+            >
+              <Timer size={14} className={running ? 'animate-pulse' : ''} />
+              {activeOrPaused && (
+                <span className="font-mono text-[11px] tabular-nums">
+                  {mm}:{ss}
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleReminders}
+            aria-expanded={remindersOpen}
+            aria-label={`Recordatorios: ${pending} pendientes`}
+            className={`relative rounded-xl border p-1.5 transition ${
+              remindersOpen
+                ? 'border-accent/60 bg-accent-soft text-accent-strong'
+                : 'border-line/70 bg-surface text-muted'
+            }`}
+          >
+            <Bell size={16} className={soon > 0 ? 'animate-bell-wiggle text-accent-strong' : ''} />
+            {pending > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold text-bg">
+                {pending}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onSearch}
+            aria-label="Buscar"
+            className="rounded-xl border border-line/70 bg-surface p-1.5 text-muted transition hover:text-ink"
+          >
+            <Search size={16} />
+          </button>
+        </div>
+      </div>
+    </header>
+  )
+})
+
+export const MobileBottomNav = memo(function MobileBottomNav({
+  page,
+  onNavigate,
+  onPreloadPage
+}: {
+  page: PageId
+  onNavigate: (p: PageId) => void
+  onPreloadPage?: (p: PageId) => void
+}): React.JSX.Element {
+  return (
+    <nav
+      aria-label="Navegación inferior"
+      className="safe-bottom relative z-20 shrink-0 border-t border-line/70 bg-surface-strong/92 backdrop-blur-md sm:hidden"
+    >
+      <div className="grid grid-cols-7 gap-0.5 px-1 py-1">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          const active = page === id
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onNavigate(id)}
+              onTouchStart={() => onPreloadPage?.(id)}
+              aria-label={label}
+              aria-current={active ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition ${
+                active ? 'bg-accent-soft text-accent-strong' : 'text-muted hover:text-ink'
+              }`}
+            >
+              <Icon size={18} />
+              <span className="max-w-full truncate px-0.5 text-[10px] leading-none font-medium">
+                {MOBILE_SHORT_LABELS[id]}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </nav>
   )
 })
 

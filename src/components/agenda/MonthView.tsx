@@ -55,6 +55,7 @@ const MonthDayCell = memo(function MonthDayCell({
 
   const visibleRems = dayRems.slice(0, MAX_PILLS)
   const overflowCount = dayRems.length - visibleRems.length
+  const hasExam = dayRems.some((r) => isExamReminder(r) && !r.done)
 
   return (
     <div
@@ -80,8 +81,8 @@ const MonthDayCell = memo(function MonthDayCell({
       onDragLeave={() => onDragLeaveDay(cell.iso)}
       onDrop={(e) => onDropDay(e, cell.iso)}
       className={`${
-        !cell.inMonth ? 'hidden md:flex md:opacity-40 hover:md:opacity-75' : 'flex'
-      } group relative min-h-[104px] min-w-0 cursor-pointer flex-col justify-between gap-1.5 overflow-hidden rounded-xl border p-2 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-[116px] ${
+        !cell.inMonth ? 'opacity-35 hover:opacity-65' : ''
+      } group relative flex min-h-[54px] min-w-0 cursor-pointer flex-col justify-between gap-1 overflow-hidden rounded-xl border p-1 text-left transition outline-none focus-visible:ring-2 focus-visible:ring-accent sm:min-h-[68px] sm:p-1.5 md:min-h-[112px] md:gap-1.5 md:p-2 lg:min-h-[120px] ${
         isDragTarget
           ? 'border-accent bg-accent-soft/45 ring-2 ring-accent'
           : selected
@@ -94,7 +95,7 @@ const MonthDayCell = memo(function MonthDayCell({
       } ${!visibleBySearch ? 'opacity-25' : ''}`}
     >
       {/* Cabecera: número del día + botón rápido + en hover */}
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex items-center justify-center gap-1 md:justify-between">
         <div className="flex items-center gap-1.5">
           <span
             className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${
@@ -109,11 +110,8 @@ const MonthDayCell = memo(function MonthDayCell({
           >
             {cell.day}
           </span>
-          <span className="text-[11px] font-medium text-muted md:hidden">
-            {WEEKDAY_SHORT[cell.weekdayIdx]}
-          </span>
           {cell.isToday && (
-            <span className="rounded-full bg-accent-soft px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-accent-strong uppercase">
+            <span className="hidden rounded-full bg-accent-soft px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-accent-strong uppercase md:inline">
               Hoy
             </span>
           )}
@@ -127,14 +125,39 @@ const MonthDayCell = memo(function MonthDayCell({
           }}
           title="Añadir examen o recordatorio este día"
           aria-label={`Añadir evento el día ${cell.day}`}
-          className="rounded-md p-0.5 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-accent-soft hover:text-accent-strong focus-visible:opacity-100"
+          className="hidden rounded-md p-0.5 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-accent-soft hover:text-accent-strong focus-visible:opacity-100 md:inline-flex"
         >
           <Plus size={13} />
         </button>
       </div>
 
-      {/* Píldoras compactas de exámenes y recordatorios (máx. 3 + contador) */}
-      <div className="min-h-0 flex-1 space-y-1">
+      {/* Indicadores compactos para móvil (< md) */}
+      <div className="flex flex-wrap items-center justify-center gap-1 pb-0.5 md:hidden">
+        {hasExam && (
+          <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-hidden="true" />
+        )}
+        {dayRems.slice(0, 3).map((r) => {
+          const sub = r.subjectId ? subjectById.get(r.subjectId) : undefined
+          if (isExamReminder(r) && !r.done) return null
+          return (
+            <span
+              key={r.id}
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: sub?.color ?? 'var(--accent)' }}
+              aria-hidden="true"
+            />
+          )
+        })}
+        {(totalTasks > 0 || hasNote || studied > 0) && (
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${allTasksDone ? 'bg-emerald-400' : 'bg-accent-strong/70'}`}
+            aria-hidden="true"
+          />
+        )}
+      </div>
+
+      {/* Píldoras compactas de exámenes y recordatorios en escritorio/tablet (md+) */}
+      <div className="hidden min-h-0 flex-1 space-y-1 md:block">
         {visibleRems.map((r) => {
           const exam = isExamReminder(r)
           const sub = r.subjectId ? subjectById.get(r.subjectId) : undefined
@@ -179,7 +202,7 @@ const MonthDayCell = memo(function MonthDayCell({
 
       {/* Pie discreto: progreso de objetivos, indicador de nota y tiempo estudiado */}
       {hasFooter && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[10px] text-muted">
+        <div className="hidden flex-wrap items-center gap-1.5 pt-0.5 text-[10px] text-muted md:flex">
           {totalTasks > 0 && (
             <span
               title={`${doneTasks} de ${totalTasks} objetivos completados`}
@@ -251,21 +274,22 @@ const MonthView = memo(function MonthView({
   onDropDay
 }: MonthViewProps): React.JSX.Element {
   return (
-    <section className="glass min-w-0 flex-1 overflow-hidden p-3 sm:p-4">
-      <div className="mb-2 hidden grid-cols-7 gap-1.5 md:grid lg:gap-2">
+    <section className="glass min-w-0 flex-1 overflow-hidden p-2 sm:p-3 md:p-4">
+      <div className="mb-1.5 grid grid-cols-7 gap-1 md:mb-2 md:gap-1.5 lg:gap-2">
         {WEEKDAY_SHORT.map((w, idx) => (
           <div
             key={w}
-            className={`px-1 py-1 text-center text-[11px] font-semibold tracking-wider uppercase ${
+            className={`px-0.5 py-1 text-center text-[10px] font-semibold tracking-wider uppercase md:px-1 md:text-[11px] ${
               idx >= 5 ? 'text-accent-strong/80' : 'text-muted'
             }`}
           >
-            {w}
+            <span className="md:hidden">{w.charAt(0)}</span>
+            <span className="hidden md:inline">{w}</span>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 md:grid-cols-7 lg:gap-2">
+      <div className="grid grid-cols-7 gap-1 md:gap-1.5 lg:gap-2">
         {monthGrid.map((cell) => {
           const entry = agenda[cell.iso]
           return (

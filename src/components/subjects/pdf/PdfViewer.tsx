@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   Eye,
   FilePlus,
   Highlighter,
+  ListChecks,
   Maximize,
   MousePointer2,
   PanelLeftClose,
@@ -16,6 +18,7 @@ import {
   Pen,
   Pencil,
   Redo2,
+  StickyNote,
   Trash2,
   Type,
   Undo2,
@@ -438,6 +441,11 @@ interface Props {
   onToggleExpanded: () => void
   /** Permite reubicar el archivo en disco si se movió o renombró sin perder sus anotaciones */
   onRelocate?: () => void
+  /** En móvil, botón claro para volver a la lista de PDFs */
+  onBackToList?: () => void
+  /** Estado y toggle del panel de Apuntes/Temario para accesos rápidos en móvil */
+  companion?: 'notes' | 'topics' | null
+  onToggleCompanion?: (tab: 'notes' | 'topics') => void
 }
 
 const zoomStorageKey = (docId: string): string => `study-center:pdf-zoom:${docId}`
@@ -452,7 +460,10 @@ export default function PdfViewer({
   onToggleSidebar,
   expanded,
   onToggleExpanded,
-  onRelocate
+  onRelocate,
+  onBackToList,
+  companion,
+  onToggleCompanion
 }: Props): React.JSX.Element {
   const askConfirm = useConfirm()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -517,7 +528,7 @@ export default function PdfViewer({
     } catch {
       /* ignore */
     }
-    return 'edit'
+    return typeof window !== 'undefined' && window.innerWidth < 768 ? 'view' : 'edit'
   })
   const [tool, setTool] = useState<AnnotationTool>('none')
   const [color, setColor] = useState(PDF_COLORS[4])
@@ -636,10 +647,11 @@ export default function PdfViewer({
     return () => ro.disconnect()
   }, [])
 
-  // Escala efectiva de renderizado
+  // Escala efectiva de renderizado (en móvil usamos menos margen lateral para aprovechar la pantalla)
+  const pagePadding = containerW < 640 ? 12 : PAGE_PADDING
   const current =
     fit && containerW > 0
-      ? Math.min(MAX_SCALE, Math.max(MIN_SCALE, (containerW - PAGE_PADDING) / defaultSize.w))
+      ? Math.min(MAX_SCALE, Math.max(MIN_SCALE, (containerW - pagePadding) / defaultSize.w))
       : scale
   const dims = {
     w: defaultSize.w * current,
@@ -1150,14 +1162,86 @@ export default function PdfViewer({
 
   const size = SIZES[sizeIdx]
   const btn = (active: boolean): string =>
-    `flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition ${
+    `flex shrink-0 items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition ${
       active ? 'bg-accent text-bg' : 'bg-surface text-muted hover:text-ink'
     }`
 
   return (
     <div className="flex h-full min-w-0 flex-col">
-      {/* Barra superior: documento, páginas, zoom, modo lectura */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line/60 px-3 py-2">
+      {/* Barra superior móvil: volver a lista + cambiar PDF + apuntes/temario + editar */}
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line/60 bg-surface-strong/85 px-2 py-2 md:hidden">
+        <button
+          type="button"
+          onClick={onBackToList ?? onToggleSidebar}
+          aria-label="Volver a la lista de documentos"
+          className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-surface px-2.5 text-xs font-semibold text-ink transition active:scale-95"
+        >
+          <ArrowLeft size={16} />
+          <span>PDFs</span>
+        </button>
+
+        {docs && docs.length > 1 && onSelectDoc ? (
+          <select
+            value={doc.id}
+            onChange={(e) => onSelectDoc(e.target.value)}
+            aria-label="Cambiar documento PDF"
+            title={doc.name}
+            className="h-9 min-w-0 flex-1 cursor-pointer truncate rounded-xl border border-line/60 bg-surface px-2 text-xs font-semibold text-ink outline-none focus:border-accent"
+          >
+            {docs.map((d) => (
+              <option key={d.id} value={d.id} className="bg-surface-strong text-ink">
+                {d.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold" title={doc.name}>
+            {doc.name}
+          </h3>
+        )}
+
+        {onToggleCompanion && (
+          <>
+            <button
+              type="button"
+              onClick={() => onToggleCompanion('notes')}
+              aria-pressed={companion === 'notes'}
+              aria-label="Apuntes de esta asignatura"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                companion === 'notes' ? 'bg-accent text-bg shadow-xs' : 'bg-surface text-muted'
+              }`}
+            >
+              <StickyNote size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleCompanion('topics')}
+              aria-pressed={companion === 'topics'}
+              aria-label="Temario de esta asignatura"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                companion === 'topics' ? 'bg-accent text-bg shadow-xs' : 'bg-surface text-muted'
+              }`}
+            >
+              <ListChecks size={16} />
+            </button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setViewMode((m) => (m === 'edit' ? 'view' : 'edit'))}
+          aria-pressed={viewMode === 'edit'}
+          aria-label={viewMode === 'edit' ? 'Volver a modo lectura' : 'Anotar / subrayar PDF'}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+            viewMode === 'edit' ? 'bg-accent text-bg shadow-xs' : 'bg-surface text-muted'
+          }`}
+        >
+          {viewMode === 'edit' ? <Eye size={16} /> : <Pencil size={16} />}
+        </button>
+      </div>
+
+      {/* Barra superior escritorio: documento, páginas, zoom, modo lectura */}
+      <div className="hidden shrink-0 flex-wrap items-center gap-2 border-b border-line/60 px-3 py-2 md:flex">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -1336,9 +1420,9 @@ export default function PdfViewer({
         )}
       </div>
 
-      {/* Herramientas de anotación — solo en modo edición */}
+      {/* Herramientas de anotación — solo en modo edición (una fila desplazable en móvil) */}
       {viewMode === 'edit' && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line/60 px-3 py-1.5">
+        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-line/60 px-2 py-1.5 sm:flex-wrap sm:gap-2 sm:px-3">
           {TOOLS.map((t) => (
             <button
               key={t.id}
@@ -1508,7 +1592,7 @@ export default function PdfViewer({
           const selectedText = window.getSelection()?.toString().trim() ?? ''
           setMenu({ x: e.clientX, y: e.clientY, selectedText })
         }}
-        className="reader-bg min-h-0 flex-1 overflow-auto p-3 sm:p-6"
+        className="reader-bg min-h-0 flex-1 overflow-auto p-1.5 sm:p-6"
       >
         {error ? (
           <div className="mx-auto mt-10 max-w-md space-y-4 rounded-xl border border-dashed border-line bg-surface/80 p-6 text-center text-sm text-muted">
@@ -1531,7 +1615,7 @@ export default function PdfViewer({
         ) : !pdf ? (
           <p className="mt-10 text-center text-sm text-muted">Abriendo documento…</p>
         ) : (
-          <div className="flex flex-col items-center gap-6 pb-8">
+          <div className="flex flex-col items-center gap-3 pb-8 sm:gap-6">
             {docState.pages.map((spec, idx) => {
               const k = pageKeyOf(spec)
               const pageItems = docState.ann[k] ?? EMPTY_ITEMS
@@ -1559,6 +1643,92 @@ export default function PdfViewer({
           </div>
         )}
       </div>
+
+      {/* Barra inferior móvil: páginas y zoom al alcance del pulgar */}
+      {pdf && (
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line/60 bg-surface-strong/90 px-2.5 py-2 md:hidden">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => goTo(pageNum - 1)}
+              disabled={pageNum <= 1}
+              aria-label="Página anterior"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink transition active:scale-95 disabled:opacity-35"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <span className="flex items-center gap-1 text-xs text-muted">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageDraft ?? String(pageNum)}
+                onFocus={(e) => {
+                  setPageDraft(String(pageNum))
+                  e.currentTarget.select()
+                }}
+                onChange={(e) => setPageDraft(e.target.value.trim())}
+                onBlur={commitPage}
+                onKeyDown={(e) => {
+                  e.stopPropagation()
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  else if (e.key === 'Escape') {
+                    setPageDraft(null)
+                    e.currentTarget.blur()
+                  }
+                }}
+                aria-label="Número de página"
+                className="h-9 w-11 rounded-xl border border-line bg-surface px-1 text-center text-xs font-semibold text-ink outline-none focus:border-accent"
+              />
+              <span className="text-xs font-medium">/ {total || '–'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => goTo(pageNum + 1)}
+              disabled={pageNum >= total}
+              aria-label="Página siguiente"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink transition active:scale-95 disabled:opacity-35"
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => zoom(-0.15)}
+              disabled={current <= MIN_SCALE}
+              aria-label="Alejar"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink transition active:scale-95 disabled:opacity-35"
+            >
+              <ZoomOut size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                captureScrollRatio()
+                setFit(true)
+              }}
+              aria-label="Ajustar al ancho"
+              aria-pressed={fit}
+              className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold transition ${
+                fit ? 'bg-accent text-bg' : 'bg-surface text-muted'
+              }`}
+            >
+              <MoveHorizontal size={14} />
+              <span>{fit ? 'Ajust.' : `${Math.round(current * 100)}%`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => zoom(0.15)}
+              disabled={current >= MAX_SCALE}
+              aria-label="Acercar"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface text-ink transition active:scale-95 disabled:opacity-35"
+            >
+              <ZoomIn size={16} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <input
         ref={fileInputRef}

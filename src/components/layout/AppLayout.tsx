@@ -1,7 +1,7 @@
 import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Undo2, X } from 'lucide-react'
-import Sidebar from './Sidebar'
+import Sidebar, { MobileBottomNav, MobileTopBar } from './Sidebar'
 import RemindersWidget from '../reminders/RemindersWidget'
 import { useSettings } from '../../context/SettingsContext'
 import { useUndo } from '../../context/DataContext'
@@ -70,7 +70,7 @@ const UndoToast = memo(function UndoToast(): React.JSX.Element {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
-          className="glass fixed bottom-4 left-4 z-50 flex items-center gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:left-24"
+          className="glass fixed right-3 bottom-20 left-3 z-50 flex items-center justify-between gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:right-auto sm:bottom-4 sm:left-24 sm:justify-start"
         >
           <span className="max-w-60 truncate text-ink">Eliminado: {undoItem.label}</span>
           <button
@@ -297,8 +297,15 @@ export default function AppLayout(): React.JSX.Element {
     }
   })
 
+  const maxWidthClass =
+    page === 'agenda'
+      ? 'max-w-[1440px]'
+      : page === 'subjects' || page === 'notes' || page === 'home'
+        ? 'max-w-6xl'
+        : 'max-w-5xl'
+
   return (
-    <div className="relative flex h-full">
+    <div className="relative flex h-full flex-col sm:flex-row">
       <a
         href="#contenido"
         className="sr-only fixed top-3 left-3 z-[80] rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-bg shadow-lg focus:not-sr-only"
@@ -311,30 +318,36 @@ export default function AppLayout(): React.JSX.Element {
         style={{ opacity: 'var(--veil-opacity)' }}
       />
       {!focus && (
-        <Sidebar
-          page={page}
-          onNavigate={navigate}
-          onPreloadPage={preloadPage}
-          onHelp={openHelp}
-          onSearch={openSearch}
-          remindersOpen={remindersOpen}
-          onToggleReminders={toggleReminders}
-          pomodoroOpen={pomo.panelOpen && page !== 'pomodoro'}
-          onTogglePomodoroPanel={togglePomodoroPanel}
-        />
+        <>
+          <MobileTopBar
+            page={page}
+            onSearch={openSearch}
+            remindersOpen={remindersOpen}
+            onToggleReminders={toggleReminders}
+            pomodoroOpen={pomo.panelOpen && page !== 'pomodoro'}
+            onTogglePomodoroPanel={togglePomodoroPanel}
+          />
+          <Sidebar
+            page={page}
+            onNavigate={navigate}
+            onPreloadPage={preloadPage}
+            onHelp={openHelp}
+            onSearch={openSearch}
+            remindersOpen={remindersOpen}
+            onToggleReminders={toggleReminders}
+            pomodoroOpen={pomo.panelOpen && page !== 'pomodoro'}
+            onTogglePomodoroPanel={togglePomodoroPanel}
+          />
+        </>
       )}
       <main
         ref={mainRef}
         id="contenido"
         tabIndex={-1}
-        className="relative min-w-0 flex-1 overflow-y-auto p-3 outline-none sm:p-4 lg:p-6"
+        className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-2 outline-none sm:p-4 lg:p-6"
       >
         {!focus && (
-          <div
-            className={`mx-auto ${
-              page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
-            }`}
-          >
+          <div className={`mx-auto ${maxWidthClass}`}>
             <ExamBanner onOpenAgenda={openAgenda} />
           </div>
         )}
@@ -345,9 +358,7 @@ export default function AppLayout(): React.JSX.Element {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className={`mx-auto h-full ${
-              page === 'agenda' ? 'max-w-7xl' : page === 'subjects' ? 'max-w-5xl' : 'max-w-4xl'
-            }`}
+            className={`mx-auto h-full ${maxWidthClass}`}
           >
             <ErrorBoundary resetKey={page} label="esta sección">
               <Suspense
@@ -378,6 +389,9 @@ export default function AppLayout(): React.JSX.Element {
           </div>
         )}
       </main>
+      {!focus && (
+        <MobileBottomNav page={page} onNavigate={navigate} onPreloadPage={preloadPage} />
+      )}
       {!focus && <RemindersWidget open={remindersOpen} onClose={closeReminders} />}
       <PomodoroDrawer
         open={pomo.panelOpen && page !== 'pomodoro'}

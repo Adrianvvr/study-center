@@ -40,10 +40,10 @@ export default function PomodoroSettings({
   }
 
   return (
-    <section className={compact ? 'space-y-3' : 'glass space-y-4 p-6'}>
+    <section className={compact ? 'space-y-3' : 'glass space-y-3.5 p-4 sm:space-y-4 sm:p-6'}>
       <div className="space-y-2">
         {!compact && <h2 className="text-sm font-semibold text-muted">Personalizar</h2>}
-        <div className="flex flex-wrap gap-1.5">
+        <div className={compact ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap'}>
           {PRESETS.map((p) => {
             const active =
               settings.pomodoro.studyMinutes === p.study &&

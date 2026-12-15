@@ -79,7 +79,7 @@ const AgendaHeader = memo(function AgendaHeader({
     monthStats.studiedMinutes > 0
 
   return (
-    <header className="glass flex flex-col gap-2.5 px-3.5 py-2.5 sm:px-4 sm:py-3">
+    <header className="glass flex flex-col gap-2 px-2.5 py-2 sm:gap-2.5 sm:px-4 sm:py-3">
       {/* Barra única principal: Mes/Año + Hoy | Mes/Semana/Lista | Filtrar + Nuevo */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Izquierda: selector de mes y año + botón Hoy */}
@@ -168,14 +168,14 @@ const AgendaHeader = memo(function AgendaHeader({
         <div
           role="group"
           aria-label="Modo de vista de la agenda"
-          className="flex rounded-xl border border-line/80 bg-surface-strong/85 p-0.5"
+          className="flex flex-1 justify-center rounded-xl border border-line/80 bg-surface-strong/85 p-0.5 sm:flex-none"
         >
           <button
             type="button"
             onClick={() => onChangeView('month')}
             title="Vista mensual"
             aria-pressed={viewMode === 'month'}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:flex-none ${
               viewMode === 'month' ? 'bg-accent text-bg shadow-2xs' : 'text-muted hover:text-ink'
             }`}
           >
@@ -187,7 +187,7 @@ const AgendaHeader = memo(function AgendaHeader({
             onClick={() => onChangeView('week')}
             title="Vista semanal"
             aria-pressed={viewMode === 'week'}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:flex-none ${
               viewMode === 'week' ? 'bg-accent text-bg shadow-2xs' : 'text-muted hover:text-ink'
             }`}
           >
@@ -199,7 +199,7 @@ const AgendaHeader = memo(function AgendaHeader({
             onClick={() => onChangeView('list')}
             title="Vista de lista"
             aria-pressed={viewMode === 'list'}
-            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:flex-none ${
               viewMode === 'list' ? 'bg-accent text-bg shadow-2xs' : 'text-muted hover:text-ink'
             }`}
           >
@@ -302,7 +302,7 @@ const AgendaHeader = memo(function AgendaHeader({
       {hasSubStrip && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-line/45 pt-2 text-[11px]">
           {upcomingGlobalExams.length > 0 ? (
-            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="no-scrollbar flex min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
               <span className="flex items-center gap-1 font-medium text-muted">
                 <GraduationCap size={12} className="text-accent-strong" />
                 Próximos:

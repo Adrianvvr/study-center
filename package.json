@@ -14,6 +14,9 @@
     "start": "node run-electron.mjs preview",
     "dev": "node run-electron.mjs dev",
     "build": "npm run typecheck && electron-vite build",
+    "build:web": "npm run typecheck:web && vite build",
+    "build:android": "npm run build:web && npx cap sync android",
+    "android:open": "npx cap open android",
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "install-electron && electron-builder install-app-deps",
@@ -23,6 +26,9 @@
     "build:linux": "electron-vite build && electron-builder --linux"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/preferences": "^9.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@supabase/supabase-js": "^2.120.0",
     "framer-motion": "^14.3.0",
@@ -30,6 +36,7 @@
     "pdfjs-dist": "^6.4.299"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@electron-toolkit/tsconfig": "^2.0.0",

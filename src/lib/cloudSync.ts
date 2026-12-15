@@ -34,6 +34,44 @@ export type OutboxOp =
 
 const OUTBOX_PREFIX = 'study-center:sync-outbox:'
 const MAX_CUSTOM_WALLPAPER_CHARS = 250_000
+export const PDF_STORAGE_BUCKET = 'study-pdfs'
+export const MAX_CLOUD_PDF_BYTES = 45 * 1024 * 1024
+
+export function buildPdfStoragePath(userId: string, docId: string): string {
+  return `${userId}/${docId}.pdf`
+}
+
+export async function uploadPdfBinary(
+  userId: string,
+  docId: string,
+  bytes: Uint8Array | Blob
+): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase) return null
+  const size = bytes instanceof Blob ? bytes.size : bytes.byteLength
+  if (size <= 0 || size > MAX_CLOUD_PDF_BYTES) return null
+
+  const storagePath = buildPdfStoragePath(userId, docId)
+  const blob =
+    bytes instanceof Blob ? bytes : new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+  const { error } = await supabase.storage.from(PDF_STORAGE_BUCKET).upload(storagePath, blob, {
+    contentType: 'application/pdf',
+    upsert: true
+  })
+  if (error) throw new Error(error.message)
+  return storagePath
+}
+
+export async function downloadPdfBinary(storagePath: string): Promise<Uint8Array | null> {
+  if (!isSupabaseConfigured || !supabase || !storagePath) return null
+  const { data, error } = await supabase.storage.from(PDF_STORAGE_BUCKET).download(storagePath)
+  if (error || !data) return null
+  return new Uint8Array(await data.arrayBuffer())
+}
+
+export async function deletePdfBinary(storagePath: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase || !storagePath) return
+  await supabase.storage.from(PDF_STORAGE_BUCKET).remove([storagePath]).catch(() => {})
+}
 
 export function computeCollectionDiff<T>(
   prevList: readonly T[],
@@ -214,6 +252,7 @@ export function mapPdfDocToRow(userId: string, d: PdfDocMeta): Record<string, un
     subject_id: d.subjectId,
     name: d.name,
     local_path: d.path ?? null,
+    storage_path: d.storagePath ?? null,
     size: d.size,
     pages: d.pages ?? null,
     added_at: d.addedAt,
@@ -227,6 +266,7 @@ export function mapRowToPdfDoc(row: Record<string, unknown>): PdfDocMeta {
     subjectId: String(row.subject_id),
     name: String(row.name ?? ''),
     path: typeof row.local_path === 'string' ? row.local_path : undefined,
+    storagePath: typeof row.storage_path === 'string' ? row.storage_path : undefined,
     size: Number(row.size ?? 0),
     pages: typeof row.pages === 'number' ? row.pages : undefined,
     addedAt: String(row.added_at ?? new Date().toISOString())

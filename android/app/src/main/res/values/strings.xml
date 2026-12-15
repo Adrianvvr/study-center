@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Study Center</string>
+    <string name="title_activity_main">Study Center</string>
+    <string name="package_name">com.studycenter.app</string>
+    <string name="custom_url_scheme">com.studycenter.app</string>
+    <string name="widget_description">Muestra tu próxima tarea o examen, el progreso medio de tus asignaturas y el estado del temporizador Pomodoro.</string>
+    <string name="widget_empty_title">Abre Study Center</string>
+    <string name="widget_empty_subtitle">Inicia sesión para sincronizar tus tareas</string>
+    <string name="widget_pomodoro_idle">Pomodoro · 25 min</string>
+    <string name="widget_progress_placeholder">Progreso 0% · Al día</string>
+    <string name="widget_today_placeholder">Hoy: 0 min</string>
+</resources>

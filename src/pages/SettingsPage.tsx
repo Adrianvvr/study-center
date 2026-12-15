@@ -33,6 +33,7 @@ import ShortcutsList from '../components/layout/ShortcutsList'
 import { PALETTES } from '../lib/palettes'
 import { THEMES, getThemeImage, getThemeThumb } from '../lib/themes'
 import { localDateStr } from '../lib/dates'
+import { platformAdapter } from '../services/platformAdapter'
 import { listAllDocs, loadAnnotations, restoreDocsMeta, saveAnnotations } from '../lib/pdfStore'
 import type {
   AgendaData,
@@ -191,14 +192,14 @@ export default function SettingsPage(): React.JSX.Element {
 
   const openDataFolder = async (): Promise<void> => {
     try {
-      if (typeof window.api.store.openFolder === 'function') {
-        await window.api.store.openFolder()
+      if (platformAdapter.store.canOpenFolder()) {
+        await platformAdapter.store.openFolder()
       } else {
-        const dir = await window.api.store.path()
+        const dir = await platformAdapter.store.path()
         showBackupNotice('ok', `Ruta de datos: ${dir}`)
       }
     } catch {
-      const dir = await window.api.store.path().catch(() => '')
+      const dir = await platformAdapter.store.path().catch(() => '')
       if (dir) showBackupNotice('ok', `Ruta de datos: ${dir}`)
     }
   }
@@ -670,14 +671,16 @@ export default function SettingsPage(): React.JSX.Element {
             className="sr-only"
             onChange={(e) => void importBackup(e)}
           />
-          <button
-            type="button"
-            onClick={() => void openDataFolder()}
-            title="Abrir la carpeta local donde Study Center guarda tus archivos"
-            className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:text-ink"
-          >
-            <FolderOpen size={15} /> Carpeta de datos
-          </button>
+          {platformAdapter.store.canOpenFolder() && (
+            <button
+              type="button"
+              onClick={() => void openDataFolder()}
+              title="Abrir la carpeta local donde Study Center guarda tus archivos"
+              className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs font-medium text-muted transition hover:text-ink"
+            >
+              <FolderOpen size={15} /> Carpeta de datos
+            </button>
+          )}
         </div>
         {backupNotice && (
           <p

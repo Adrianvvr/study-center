@@ -17,7 +17,16 @@ import {
 } from 'lucide-react'
 import type { PdfDocMeta } from '../../../shared/types'
 import type { FullSubject } from '../../../lib/subjects'
-import { addDocByPath, deleteDoc, listAllDocs, listDocs, updateDoc } from '../../../lib/pdfStore'
+import {
+  addDocByPath,
+  addDocFromBlob,
+  deleteDoc,
+  getLocalDocData,
+  listAllDocs,
+  listDocs,
+  updateDoc
+} from '../../../lib/pdfStore'
+import { platformAdapter } from '../../../services/platformAdapter'
 import ErrorBoundary from '../../ui/ErrorBoundary'
 import { useConfirm } from '../../ui/ConfirmProvider'
 import { isDialogOpen } from '../../../hooks/useDialogA11y'
@@ -49,7 +58,28 @@ export default function StudySpace({
   const subjectId = subject.id
   const askConfirm = useConfirm()
   const [docs, setDocs] = useState<PdfDocMeta[]>([])
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  )
+  const [lastDocId, setLastDocId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(lastKey(subjectId))
+    } catch {
+      return null
+    }
+  })
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = (e: MediaQueryListEvent): void => setIsMobile(e.matches)
+    setIsMobile(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
   const [companion, setCompanion] = useState<CompanionTab | null>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return null
     try {
       const v = localStorage.getItem(COMPANION_KEY)
       return v === 'notes' || v === 'topics' ? v : null
@@ -59,7 +89,7 @@ export default function StudySpace({
   })
   const [lastCompanion, setLastCompanion] = useState<CompanionTab>(companion ?? 'notes')
   const [activeId, setActiveId] = useState<string | null>(initialDocId)
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1150)
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024)
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -70,6 +100,8 @@ export default function StudySpace({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [docQuery, setDocQuery] = useState('')
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const supportsNativePaths = platformAdapter.pdf.supportsNativeFilePaths()
 
   const toggleCompanion = useCallback((tab: CompanionTab): void => {
     setLastCompanion(tab)
@@ -88,8 +120,26 @@ export default function StudySpace({
   const select = useCallback(
     (id: string | null): void => {
       setActiveId(id)
-      if (id) localStorage.setItem(lastKey(subjectId), id)
-      else localStorage.removeItem(lastKey(subjectId))
+      if (id) {
+        setLastDocId(id)
+        try {
+          localStorage.setItem(lastKey(subjectId), id)
+        } catch {
+          /* ignore */
+        }
+        if (window.innerWidth < 768) setSidebarOpen(false)
+      } else {
+        if (window.innerWidth < 768) {
+          setCompanion(null)
+          setExpanded(false)
+        } else {
+          try {
+            localStorage.removeItem(lastKey(subjectId))
+          } catch {
+            /* ignore */
+          }
+        }
+      }
     },
     [subjectId]
   )
@@ -131,7 +181,7 @@ export default function StudySpace({
     return list
   }, [subjectId, onDocsChange])
 
-  // Cargar la lista y reabrir el documento elegido o el último que se estaba leyendo
+  // Cargar la lista y reabrir el documento elegido o (en escritorio) el último que se estaba leyendo
   useEffect(() => {
     let cancelled = false
     listDocs(subjectId)
@@ -139,7 +189,10 @@ export default function StudySpace({
         if (cancelled) return
         setDocs(list)
         onDocsChange?.(list)
-        const target = initialDocId ?? localStorage.getItem(lastKey(subjectId))
+        const storedLast = localStorage.getItem(lastKey(subjectId))
+        setLastDocId(storedLast && list.some((d) => d.id === storedLast) ? storedLast : null)
+        const mobileNow = typeof window !== 'undefined' && window.innerWidth < 768
+        const target = initialDocId ?? (mobileNow ? null : storedLast)
         if (target && list.some((d) => d.id === target)) {
           setActiveId(target)
           localStorage.setItem(lastKey(subjectId), target)
@@ -153,19 +206,25 @@ export default function StudySpace({
     }
   }, [subjectId, initialDocId, onDocsChange])
 
-  // Comprobar proactivamente si los PDFs vinculados siguen existiendo en disco
+  // Comprobar proactivamente si los PDFs vinculados sin respaldo en la nube siguen disponibles
   useEffect(() => {
     let cancelled = false
     const withPath = docs.filter((d): d is PdfDocMeta & { path: string } => Boolean(d.path))
     Promise.all(
-      withPath.map(async (d) => ((await window.api.pdf.stat(d.path)) ? null : d.id))
+      withPath.map(async (d) => {
+        if (d.storagePath) return null
+        if (supportsNativePaths) {
+          return (await platformAdapter.pdf.stat(d.path)) ? null : d.id
+        }
+        return (await getLocalDocData(d)) ? null : d.id
+      })
     ).then((ids) => {
       if (!cancelled) setMissing(new Set(ids.filter((id): id is string => id !== null)))
     })
     return () => {
       cancelled = true
     }
-  }, [docs])
+  }, [docs, supportsNativePaths])
 
   // Esc cierra primero el menú de opciones o sale de pantalla completa
   useEffect(() => {
@@ -206,7 +265,7 @@ export default function StudySpace({
           continue
         }
         try {
-          const bytes = await window.api.pdf.read(info.path)
+          const bytes = await platformAdapter.pdf.read(info.path)
           if (!bytes) throw new Error('missing')
           const pages = await countPages(bytes)
           newest = (await addDocByPath(subjectId, info, pages)).id
@@ -224,14 +283,55 @@ export default function StudySpace({
     }
   }
 
-  const pick = async (): Promise<void> => addPaths(await window.api.pdf.pick())
+  /** Añade PDFs en Android / Web guardando el Blob en IndexedDB. */
+  const addFilesFromInput = async (files: FileList): Promise<void> => {
+    const list = Array.from(files)
+    if (!list.length) return
+    setBusy(true)
+    setError(null)
+    let newest: string | null = null
+    try {
+      const { countPages } = await import('../../../lib/pdfjs')
+      for (const file of list) {
+        if (!file.name.toLowerCase().endsWith('.pdf')) {
+          setError(`«${file.name}» no es un PDF.`)
+          continue
+        }
+        try {
+          const bytes = new Uint8Array(await file.arrayBuffer())
+          const pages = await countPages(bytes)
+          newest = (await addDocFromBlob(subjectId, file, pages)).id
+        } catch {
+          setError(`«${file.name}» no se pudo leer: ¿está dañado o protegido?`)
+        }
+      }
+      await refresh()
+      if (newest) select(newest)
+    } catch {
+      setError('No se pudo registrar el archivo.')
+    } finally {
+      setBusy(false)
+    }
+  }
 
-  const dropFiles = (files: FileList): Promise<void> =>
-    addPaths(
+  const pick = async (): Promise<void> => {
+    if (supportsNativePaths) {
+      await addPaths(await platformAdapter.pdf.pick())
+    } else {
+      fileInputRef.current?.click()
+    }
+  }
+
+  const dropFiles = (files: FileList): Promise<void> => {
+    if (!supportsNativePaths) {
+      return addFilesFromInput(files)
+    }
+    return addPaths(
       Array.from(files)
-        .map((f) => ({ path: window.api.pdf.pathOf(f), name: f.name, size: f.size }))
+        .map((f) => ({ path: platformAdapter.pdf.pathOf(f), name: f.name, size: f.size }))
         .filter((i) => i.path)
     )
+  }
 
   const remove = async (d: PdfDocMeta): Promise<void> => {
     setMenuId(null)
@@ -258,8 +358,12 @@ export default function StudySpace({
     setMenuId(null)
     setError(null)
     setNotice(null)
+    if (!supportsNativePaths) {
+      setNotice('La reubicación por carpeta solo está disponible en la versión de escritorio.')
+      return
+    }
     try {
-      const picked = await window.api.pdf.pick(false)
+      const picked = await platformAdapter.pdf.pick(false)
       const info = picked[0]
       if (!info) return
       await updateDoc(d.id, { path: info.path, size: info.size })
@@ -271,6 +375,7 @@ export default function StudySpace({
 
   /** Busca en una carpeta todos los PDFs perdidos por nombre de archivo sin perder anotaciones. */
   const relinkFromFolder = async (): Promise<void> => {
+    if (!supportsNativePaths) return
     setBusy(true)
     setError(null)
     setNotice(null)
@@ -279,7 +384,7 @@ export default function StudySpace({
       const withPath = allDocs.filter((d): d is PdfDocMeta & { path: string } => Boolean(d.path))
       const checks = await Promise.all(
         withPath.map(async (d) =>
-          (await window.api.pdf.stat(d.path)) ? null : { id: d.id, path: d.path }
+          (await platformAdapter.pdf.stat(d.path)) ? null : { id: d.id, path: d.path }
         )
       )
       const lost = checks.filter((x): x is { id: string; path: string } => x !== null)
@@ -287,7 +392,7 @@ export default function StudySpace({
         await refresh()
         return
       }
-      const found = await window.api.pdf.relinkFolder(lost)
+      const found = await platformAdapter.pdf.relinkFolder(lost)
       if (found.length > 0) {
         await Promise.all(found.map((f) => updateDoc(f.id, { path: f.path, size: f.size })))
         await refresh()
@@ -358,8 +463,31 @@ export default function StudySpace({
     }
   }
 
+  const mobileReaderOpen = isMobile && Boolean(active)
+  const showMobileList = isMobile && !active
+  const showSidebar = showMobileList || (!isMobile && sidebarOpen)
+
   return (
-    <div className={expanded ? 'fixed inset-0 z-50 bg-bg p-3' : 'relative'}>
+    <div
+      className={
+        mobileReaderOpen
+          ? 'fixed inset-0 z-50 bg-bg pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
+          : expanded
+            ? 'fixed inset-0 z-50 bg-bg p-3'
+            : 'relative'
+      }
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/pdf"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) void addFilesFromInput(e.target.files)
+          e.target.value = ''
+        }}
+      />
       <div
         onDragEnter={onDragEnter}
         onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
@@ -371,18 +499,29 @@ export default function StudySpace({
           setDragging(false)
           void dropFiles(e.dataTransfer.files)
         }}
-        className={`glass relative flex overflow-hidden ${
-          expanded ? 'h-full' : 'h-[82vh] min-h-[34rem]'
+        className={`relative flex overflow-hidden ${
+          mobileReaderOpen
+            ? 'h-full bg-bg'
+            : showMobileList
+              ? 'glass min-h-[22rem] flex-col'
+              : `glass ${expanded ? 'h-full' : 'h-[82vh] min-h-[34rem]'}`
         }`}
       >
-        {/* ── Barra lateral de documentos ─────────────────────────────── */}
-        <aside
-          inert={!sidebarOpen}
-          aria-hidden={!sidebarOpen}
-          style={{ width: sidebarOpen ? 248 : 0 }}
-          className="shrink-0 overflow-hidden border-r border-line/60 bg-surface-strong/40 transition-[width] duration-200"
-        >
-          <div className="flex h-full w-62 flex-col">
+        {/* ── Barra lateral de documentos (lista a pantalla completa en móvil) ── */}
+        {!mobileReaderOpen && (
+          <aside
+            inert={!showSidebar}
+            aria-hidden={!showSidebar}
+            style={showMobileList ? undefined : { width: showSidebar ? 248 : 0 }}
+            className={
+              showMobileList
+                ? 'w-full bg-surface-strong/40'
+                : `${
+                    active ? 'absolute inset-y-0 left-0 z-20 md:static' : ''
+                  } shrink-0 overflow-hidden border-r border-line/60 bg-surface-strong/95 transition-[width] duration-200 md:bg-surface-strong/40`
+            }
+          >
+            <div className={`flex h-full flex-col ${showMobileList ? 'w-full' : 'w-62'}`}>
             <div className="space-y-3 p-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Documentos</h2>
@@ -413,17 +552,21 @@ export default function StudySpace({
                   <p className="flex items-start gap-1.5 text-red-300">
                     <TriangleAlert size={14} className="mt-0.5 shrink-0 text-red-400" />
                     <span>
-                      {missing.size} PDF(s) no encontrados (¿cambiaste de PC o de carpeta?)
+                      {supportsNativePaths
+                        ? `${missing.size} PDF(s) no encontrados (¿cambiaste de PC o de carpeta?)`
+                        : `${missing.size} PDF(s) vinculados desde otro dispositivo (súbelos aquí para verlos)`}
                     </span>
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => void relinkFromFolder()}
-                    disabled={busy}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-medium text-ink transition hover:bg-accent-soft disabled:opacity-50"
-                  >
-                    <FolderSearch size={13} /> Buscar en carpeta…
-                  </button>
+                  {supportsNativePaths && (
+                    <button
+                      type="button"
+                      onClick={() => void relinkFromFolder()}
+                      disabled={busy}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-medium text-ink transition hover:bg-accent-soft disabled:opacity-50"
+                    >
+                      <FolderSearch size={13} /> Buscar en carpeta…
+                    </button>
+                  )}
                 </div>
               )}
               {docs.length >= 4 && (
@@ -527,7 +670,14 @@ export default function StudySpace({
                             {isMissing ? (
                               <span className="text-[11px] text-red-400">No encontrado</span>
                             ) : (
-                              <span className="text-[11px] text-muted">{fmtSize(d.size)}</span>
+                              <span className="flex items-center gap-1.5 text-[11px] text-muted">
+                                <span>{fmtSize(d.size)}</span>
+                                {showMobileList && lastDocId === d.id && (
+                                  <span className="rounded bg-accent-soft px-1.5 py-0.2 text-[10px] font-semibold text-accent-strong">
+                                    Último
+                                  </span>
+                                )}
+                              </span>
                             )}
                           </span>
                           {d.pages !== undefined && (
@@ -585,15 +735,17 @@ export default function StudySpace({
                           >
                             <Pencil size={13} /> Renombrar
                           </button>
-                          <button
-                            role="menuitem"
-                            type="button"
-                            onClick={() => void relocateDoc(d)}
-                            title="Si moviste el PDF de carpeta, actualízalo sin perder tus anotaciones"
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
-                          >
-                            <FolderSearch size={13} /> Localizar archivo…
-                          </button>
+                          {supportsNativePaths && (
+                            <button
+                              role="menuitem"
+                              type="button"
+                              onClick={() => void relocateDoc(d)}
+                              title="Si moviste el PDF de carpeta, actualízalo sin perder tus anotaciones"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                            >
+                              <FolderSearch size={13} /> Localizar archivo…
+                            </button>
+                          )}
                           <button
                             role="menuitem"
                             type="button"
@@ -611,87 +763,93 @@ export default function StudySpace({
             </ul>
           </div>
         </aside>
+        )}
 
         {/* ── Área central de estudio ─────────────────────────────────── */}
-        <main className="min-w-0 flex-1">
-          {active ? (
-            <ErrorBoundary
-              resetKey={`${active.id}|${active.path ?? ''}`}
-              label="el visor PDF"
-              compact
-            >
-              <Suspense
-                fallback={
-                  <div
-                    role="status"
-                    className="reader-bg flex h-full items-center justify-center text-sm text-muted"
-                  >
-                    Abriendo visor…
-                  </div>
-                }
+        {!showMobileList && (
+          <main className="min-w-0 flex-1">
+            {active ? (
+              <ErrorBoundary
+                resetKey={`${active.id}|${active.path ?? ''}`}
+                label="el visor PDF"
+                compact
               >
-                <PdfViewer
-                  key={`${active.id}|${active.path ?? ''}`}
-                  doc={active}
-                  docs={docs}
-                  onSelectDoc={select}
-                  onPages={handleActivePages}
-                  sidebarOpen={sidebarOpen}
-                  onToggleSidebar={() => setSidebarOpen((o) => !o)}
-                  expanded={expanded}
-                  onToggleExpanded={toggleExpanded}
-                  onRelocate={() => void relocateDoc(active)}
-                />
-              </Suspense>
-            </ErrorBoundary>
-          ) : (
-            <div className="reader-bg relative flex h-full items-center justify-center p-8">
-              {!sidebarOpen && (
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen(true)}
-                  aria-label="Mostrar documentos"
-                  className="absolute top-3 left-3 flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1.5 text-xs font-medium text-muted hover:text-ink"
+                <Suspense
+                  fallback={
+                    <div
+                      role="status"
+                      className="reader-bg flex h-full items-center justify-center text-sm text-muted"
+                    >
+                      Abriendo visor…
+                    </div>
+                  }
                 >
-                  <PanelLeftOpen size={16} />
-                  <span>Documentos</span>
-                </button>
-              )}
-              {expanded && (
-                <button
-                  type="button"
-                  onClick={exitExpanded}
-                  title="Salir del modo grande (Esc)"
-                  aria-label="Salir del modo grande"
-                  className="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-semibold text-ink shadow-xs transition hover:border-red-400/60 hover:bg-red-500/15 hover:text-red-300"
-                >
-                  <X size={15} strokeWidth={2.5} />
-                  <span>Salir</span>
-                </button>
-              )}
-              <div className="max-w-sm text-center">
-                <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong">
-                  <BookOpen size={30} />
-                </span>
-                <h3 className="text-lg font-semibold">
-                  Selecciona o sube un documento para empezar a estudiar
-                </h3>
-                <p className="mt-2 text-sm text-muted">
-                  Lee, subraya y anota tus PDFs sin distracciones. También puedes arrastrar los
-                  archivos aquí.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void pick()}
-                  disabled={busy}
-                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
-                >
-                  <Upload size={16} /> Subir documento
-                </button>
+                  <PdfViewer
+                    key={`${active.id}|${active.path ?? ''}`}
+                    doc={active}
+                    docs={docs}
+                    onSelectDoc={select}
+                    onPages={handleActivePages}
+                    sidebarOpen={sidebarOpen}
+                    onToggleSidebar={() => setSidebarOpen((o) => !o)}
+                    expanded={expanded}
+                    onToggleExpanded={toggleExpanded}
+                    onRelocate={() => void relocateDoc(active)}
+                    onBackToList={isMobile ? () => select(null) : undefined}
+                    companion={companion}
+                    onToggleCompanion={toggleCompanion}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            ) : (
+              <div className="reader-bg relative flex h-full items-center justify-center p-8">
+                {!sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    aria-label="Mostrar documentos"
+                    className="absolute top-3 left-3 flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1.5 text-xs font-medium text-muted hover:text-ink"
+                  >
+                    <PanelLeftOpen size={16} />
+                    <span>Documentos</span>
+                  </button>
+                )}
+                {expanded && (
+                  <button
+                    type="button"
+                    onClick={exitExpanded}
+                    title="Salir del modo grande (Esc)"
+                    aria-label="Salir del modo grande"
+                    className="absolute top-3 right-3 flex items-center gap-1.5 rounded-lg border border-line bg-surface-strong px-2.5 py-1.5 text-xs font-semibold text-ink shadow-xs transition hover:border-red-400/60 hover:bg-red-500/15 hover:text-red-300"
+                  >
+                    <X size={15} strokeWidth={2.5} />
+                    <span>Salir</span>
+                  </button>
+                )}
+                <div className="max-w-sm text-center">
+                  <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-soft text-accent-strong">
+                    <BookOpen size={30} />
+                  </span>
+                  <h3 className="text-lg font-semibold">
+                    Selecciona o sube un documento para empezar a estudiar
+                  </h3>
+                  <p className="mt-2 text-sm text-muted">
+                    Lee, subraya y anota tus PDFs sin distracciones. También puedes arrastrar los
+                    archivos aquí.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void pick()}
+                    disabled={busy}
+                    className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    <Upload size={16} /> Subir documento
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </main>
+            )}
+          </main>
+        )}
 
         {/* ── Panel lateral opcional: Apuntes / Temario sin salir del PDF ── */}
         {companion && (
@@ -711,8 +869,8 @@ export default function StudySpace({
           />
         )}
 
-        {/* Raíl derecho compacto: abrir Apuntes / Temario + reloj en pantalla completa */}
-        <div className="flex w-11 shrink-0 flex-col items-center gap-1.5 border-l border-line/60 bg-surface-strong/40 p-1.5">
+        {/* Raíl derecho compacto (solo escritorio): abrir Apuntes / Temario + reloj */}
+        <div className="hidden w-11 shrink-0 flex-col items-center gap-1.5 border-l border-line/60 bg-surface-strong/40 p-1.5 md:flex">
           <button
             type="button"
             onClick={() => toggleCompanion('notes')}

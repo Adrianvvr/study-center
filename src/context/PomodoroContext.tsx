@@ -5,6 +5,7 @@ import { useDataActions, useSessions, useSubjects } from './DataContext'
 import { playChime } from '../lib/chime'
 import { localDateStr } from '../lib/dates'
 import { useTodayIso } from '../hooks/useTodayIso'
+import { platformAdapter } from '../services/platformAdapter'
 
 export type Phase = 'study' | 'short' | 'long'
 
@@ -235,20 +236,20 @@ export function PomodoroProvider({ children }: { children: ReactNode }): React.J
   useEffect(() => {
     if (!running) {
       document.title = document.documentElement.dataset.pageTitle || 'Study Center'
-      window.api?.win?.setProgress?.(-1)
+      platformAdapter.win.setProgress(-1)
       return
     }
     const m = Math.floor(secondsLeft / 60)
     const s = secondsLeft % 60
     document.title = `${m}:${String(s).padStart(2, '0')} · ${phase === 'study' ? 'Estudio' : 'Descanso'}`
     if (total > 0) {
-      window.api?.win?.setProgress?.(Math.min(1, Math.max(0, 1 - secondsLeft / total)))
+      platformAdapter.win.setProgress(Math.min(1, Math.max(0, 1 - secondsLeft / total)))
     }
   }, [running, secondsLeft, phase, total])
 
   useEffect(() => {
     return () => {
-      window.api?.win?.setProgress?.(-1)
+      platformAdapter.win.setProgress(-1)
     }
   }, [])
 

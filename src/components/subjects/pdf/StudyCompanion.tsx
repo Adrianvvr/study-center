@@ -34,7 +34,7 @@ export function StudyCompanion({
   return (
     <section
       aria-label="Panel de estudio: apuntes y temario"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-line/60 bg-surface-strong/60 xl:w-96"
+      className="absolute inset-0 z-30 flex h-full w-full flex-col bg-bg/98 backdrop-blur-md md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-line/60 md:bg-surface-strong/60 md:backdrop-blur-none xl:w-96"
     >
       <header className="flex items-center gap-1 border-b border-line/60 p-2">
         <div role="tablist" className="flex flex-1 gap-1 rounded-xl bg-accent-soft p-0.5">

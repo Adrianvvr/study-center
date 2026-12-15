@@ -1,4 +1,6 @@
 import type { PdfAnnotations, PdfDocMeta } from '../shared/types'
+import { platformAdapter } from '../services/platformAdapter'
+import { downloadPdfBinary } from './cloudSync'
 
 /**
  * Almacenamiento de PDFs y anotaciones en IndexedDB, aislado por cuenta.
@@ -17,9 +19,12 @@ let dbName = BASE_DB_NAME
 let dbPromise: Promise<IDBDatabase> | null = null
 let activeDb: IDBDatabase | null = null
 
+const annFallbackKey = (id: string): string =>
+  `study-center:pdf-ann-fallback:${activeUserId ?? 'root'}:${id}`
+
 export type PdfStoreEvent =
   | { type: 'meta-upsert'; doc: PdfDocMeta }
-  | { type: 'meta-delete'; docId: string }
+  | { type: 'meta-delete'; docId: string; storagePath?: string }
   | { type: 'ann-save'; docId: string; annotations: PdfAnnotations }
 
 const listeners = new Set<(ev: PdfStoreEvent) => void>()
@@ -114,6 +119,29 @@ export async function addDocByPath(
   return meta
 }
 
+/** Registra un PDF guardado como Blob en IndexedDB (para Android y navegador web). */
+export async function addDocFromBlob(
+  subjectId: string,
+  file: File,
+  pages?: number
+): Promise<PdfDocMeta> {
+  const meta: PdfDocMeta = {
+    id: crypto.randomUUID(),
+    subjectId,
+    name: file.name,
+    size: file.size,
+    pages,
+    addedAt: new Date().toISOString()
+  }
+  const db = await openDb()
+  const t = db.transaction(['meta', 'files'], 'readwrite')
+  t.objectStore('meta').put(meta)
+  t.objectStore('files').put(file, meta.id)
+  await done(t)
+  emit({ type: 'meta-upsert', doc: meta })
+  return meta
+}
+
 /** Lista global de documentos de todas las asignaturas (biblioteca centralizada). */
 export async function listAllDocs(): Promise<PdfDocMeta[]> {
   const db = await openDb()
@@ -121,10 +149,11 @@ export async function listAllDocs(): Promise<PdfDocMeta[]> {
   return list.sort((a, b) => b.addedAt.localeCompare(a.addedAt))
 }
 
-/** Renombrar, reubicar ruta o completar metadatos (p. ej. número de páginas). */
+/** Renombrar, reubicar ruta o completar metadatos (p. ej. número de páginas o ruta en nube). */
 export async function updateDoc(
   id: string,
-  patch: Partial<Pick<PdfDocMeta, 'name' | 'pages' | 'path' | 'size'>>
+  patch: Partial<Pick<PdfDocMeta, 'name' | 'pages' | 'path' | 'size' | 'storagePath'>>,
+  silent = false
 ): Promise<void> {
   const db = await openDb()
   const t = db.transaction('meta', 'readwrite')
@@ -134,7 +163,7 @@ export async function updateDoc(
     const updated = { ...current, ...patch }
     store.put(updated)
     await done(t)
-    emit({ type: 'meta-upsert', doc: updated })
+    if (!silent) emit({ type: 'meta-upsert', doc: updated })
     return
   }
   await done(t)
@@ -161,12 +190,20 @@ export async function restoreDocsMeta(docs: PdfDocMeta[], silent = false): Promi
   }
 }
 
-/**
- * Bytes del PDF: se leen de su ruta original; los documentos antiguos (sin ruta)
- * se leen de IndexedDB. Devuelve null si el archivo ya no existe.
- */
-export async function getDocData(doc: PdfDocMeta): Promise<Uint8Array | null> {
-  if (doc.path) return window.api.pdf.read(doc.path)
+/** Cachea en IndexedDB los bytes de un PDF descargado de la nube para acceso rápido y offline. */
+export async function cacheDocBlob(docId: string, bytes: Uint8Array): Promise<void> {
+  const db = await openDb()
+  const t = db.transaction('files', 'readwrite')
+  t.objectStore('files').put(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), docId)
+  await done(t)
+}
+
+/** Lee los bytes del PDF únicamente desde el dispositivo local (disco en Electron o IndexedDB). */
+export async function getLocalDocData(doc: PdfDocMeta): Promise<Uint8Array | null> {
+  if (doc.path && platformAdapter.pdf.supportsNativeFilePaths()) {
+    const fromDisk = await platformAdapter.pdf.read(doc.path)
+    if (fromDisk) return fromDisk
+  }
   const db = await openDb()
   const blob = await wrap<Blob | undefined>(
     db.transaction('files').objectStore('files').get(doc.id)
@@ -174,16 +211,43 @@ export async function getDocData(doc: PdfDocMeta): Promise<Uint8Array | null> {
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null
 }
 
+/**
+ * Bytes del PDF: intenta leer localmente (disco o IndexedDB) y, si no está en este
+ * dispositivo, lo descarga de Supabase Storage (`storagePath`) y lo cachea en IndexedDB.
+ */
+export async function getDocData(doc: PdfDocMeta): Promise<Uint8Array | null> {
+  const local = await getLocalDocData(doc)
+  if (local) return local
+
+  if (doc.storagePath) {
+    const remote = await downloadPdfBinary(doc.storagePath).catch(() => null)
+    if (remote) {
+      void cacheDocBlob(doc.id, remote).catch(() => {})
+      return remote
+    }
+  }
+
+  return null
+}
+
 export async function deleteDoc(id: string): Promise<void> {
   // Solo se elimina del programa: el PDF original en disco nunca se toca
   const db = await openDb()
+  const current = await wrap<PdfDocMeta | undefined>(
+    db.transaction('meta').objectStore('meta').get(id)
+  )
   const t = db.transaction(['meta', 'files', 'annotations'], 'readwrite')
   t.objectStore('meta').delete(id)
   t.objectStore('files').delete(id)
   t.objectStore('annotations').delete(id)
   await done(t)
-  await window.api.pdf.annDelete(id)
-  emit({ type: 'meta-delete', docId: id })
+  await platformAdapter.pdf.annDelete(id)
+  try {
+    localStorage.removeItem(annFallbackKey(id))
+  } catch {
+    /* ignore */
+  }
+  emit({ type: 'meta-delete', docId: id, storagePath: current?.storagePath })
 }
 
 /** Borra todos los PDFs (y anotaciones) de una asignatura eliminada. */
@@ -193,9 +257,24 @@ export async function deleteDocsBySubject(subjectId: string): Promise<void> {
 }
 
 export async function loadAnnotations(docId: string): Promise<PdfAnnotations> {
-  const fromFile = (await window.api.pdf.annLoad(docId)) as PdfAnnotations | null
-  if (fromFile) return fromFile
-  // Migración: anotaciones antiguas guardadas en IndexedDB
+  if (platformAdapter.pdf.supportsNativeFilePaths()) {
+    const fromFile = (await platformAdapter.pdf.annLoad(docId)) as PdfAnnotations | null
+    if (fromFile) return fromFile
+  }
+  try {
+    const rawFallback = localStorage.getItem(annFallbackKey(docId))
+    if (rawFallback) {
+      const parsed = JSON.parse(rawFallback) as PdfAnnotations
+      const db = await openDb()
+      const t = db.transaction('annotations', 'readwrite')
+      t.objectStore('annotations').put(parsed, docId)
+      await done(t)
+      localStorage.removeItem(annFallbackKey(docId))
+      return parsed
+    }
+  } catch {
+    /* ignore */
+  }
   const db = await openDb()
   const data = await wrap<PdfAnnotations | undefined>(
     db.transaction('annotations').objectStore('annotations').get(docId)
@@ -208,11 +287,32 @@ export async function saveAnnotations(
   data: PdfAnnotations,
   silent = false
 ): Promise<void> {
-  await window.api.pdf.annSave(docId, data)
+  if (platformAdapter.pdf.supportsNativeFilePaths()) {
+    await platformAdapter.pdf.annSave(docId, data)
+  } else {
+    const db = await openDb()
+    const t = db.transaction('annotations', 'readwrite')
+    t.objectStore('annotations').put(data, docId)
+    await done(t)
+    try {
+      localStorage.removeItem(annFallbackKey(docId))
+    } catch {
+      /* ignore */
+    }
+  }
   if (!silent) emit({ type: 'ann-save', docId, annotations: data })
 }
 
 /** Guardado síncrono para el cierre de la ventana. */
 export function saveAnnotationsSync(docId: string, data: PdfAnnotations): void {
-  window.api.pdf.annSaveSync(docId, data)
+  if (platformAdapter.pdf.supportsNativeFilePaths()) {
+    platformAdapter.pdf.annSaveSync(docId, data)
+    return
+  }
+  try {
+    localStorage.setItem(annFallbackKey(docId), JSON.stringify(data))
+  } catch {
+    /* ignore */
+  }
+  void saveAnnotations(docId, data, true).catch(() => {})
 }

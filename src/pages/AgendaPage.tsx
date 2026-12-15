@@ -394,7 +394,7 @@ export default function AgendaPage(): React.JSX.Element {
   }
 
   return (
-    <div className="space-y-3.5 pb-20">
+    <div className="space-y-3 pb-8 sm:space-y-3.5 sm:pb-16">
       <AgendaHeader
         year={year}
         month={month}

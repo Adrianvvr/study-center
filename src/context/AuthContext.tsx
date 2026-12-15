@@ -15,6 +15,7 @@ import {
 } from '../lib/authService'
 import { primePersistedBatch } from '../hooks/usePersistedState'
 import { setPdfStoreScope } from '../lib/pdfStore'
+import { platformAdapter } from '../services/platformAdapter'
 
 interface AuthCtx {
   user: AuthUser | null
@@ -31,10 +32,10 @@ const Ctx = createContext<AuthCtx | null>(null)
 
 async function applyUserScope(userId: string | null): Promise<void> {
   setPdfStoreScope(userId)
-  if (typeof window.api?.store?.setScope === 'function') {
-    const data = await window.api.store.setScope(userId)
+  try {
+    const data = await platformAdapter.store.setScope(userId)
     primePersistedBatch(data)
-  } else {
+  } catch {
     primePersistedBatch(null)
   }
 }
