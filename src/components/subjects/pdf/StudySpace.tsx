@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   BookOpen,
   FileText,
@@ -96,7 +97,13 @@ export default function StudySpace({
   const [notice, setNotice] = useState<string | null>(null)
   const [missing, setMissing] = useState<Set<string>>(() => new Set())
   const [dragging, setDragging] = useState(false)
-  const [menuId, setMenuId] = useState<string | null>(null)
+  const [menuState, setMenuState] = useState<{
+    id: string
+    top?: number
+    bottom?: number
+    right: number
+  } | null>(null)
+  const menuId = menuState?.id ?? null
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [docQuery, setDocQuery] = useState('')
@@ -169,7 +176,7 @@ export default function StudySpace({
   }, [expanded, enterExpanded, exitExpanded])
 
   const openExpandedPdf = (d: PdfDocMeta): void => {
-    setMenuId(null)
+    setMenuState(null)
     select(d.id)
     enterExpanded()
   }
@@ -234,7 +241,7 @@ export default function StudySpace({
       if (isDialogOpen()) return
       if (menuId) {
         e.stopPropagation()
-        setMenuId(null)
+        setMenuState(null)
         return
       }
       if (expanded && !(e.target as HTMLElement)?.matches('textarea,input')) {
@@ -245,6 +252,13 @@ export default function StudySpace({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [expanded, menuId, exitExpanded])
+
+  useEffect(() => {
+    if (!menuId) return
+    const close = (): void => setMenuState(null)
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [menuId])
 
   /** Añade PDFs por ruta: no se copian, siguen en su ubicación original. */
   const addPaths = async (infos: { path: string; name: string; size: number }[]): Promise<void> => {
@@ -334,7 +348,7 @@ export default function StudySpace({
   }
 
   const remove = async (d: PdfDocMeta): Promise<void> => {
-    setMenuId(null)
+    setMenuState(null)
     const ok = await askConfirm({
       title: `¿Eliminar «${d.name}»?`,
       description:
@@ -355,7 +369,7 @@ export default function StudySpace({
 
   /** Reubica un PDF que se movió o renombró en el equipo sin perder sus anotaciones. */
   const relocateDoc = async (d: PdfDocMeta): Promise<void> => {
-    setMenuId(null)
+    setMenuState(null)
     setError(null)
     setNotice(null)
     if (!supportsNativePaths) {
@@ -408,7 +422,7 @@ export default function StudySpace({
   }
 
   const startRename = (d: PdfDocMeta): void => {
-    setMenuId(null)
+    setMenuState(null)
     setRenamingId(d.id)
     setRenameValue(d.name)
   }
@@ -602,7 +616,12 @@ export default function StudySpace({
               )}
             </div>
 
-            <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3">
+            <ul
+              onScroll={() => {
+                if (menuId) setMenuState(null)
+              }}
+              className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-3"
+            >
               {docs.length === 0 && (
                 <li className="mx-2 rounded-xl border border-dashed border-line p-5 text-center text-xs text-muted">
                   Sin documentos todavía.
@@ -699,7 +718,21 @@ export default function StudySpace({
                         )}
                         <button
                           type="button"
-                          onClick={() => setMenuId(menuId === d.id ? null : d.id)}
+                          onClick={(e) => {
+                            if (menuId === d.id) {
+                              setMenuState(null)
+                              return
+                            }
+                            const rect = e.currentTarget.getBoundingClientRect()
+                            const spaceBelow = window.innerHeight - rect.bottom
+                            const openUpward = spaceBelow < 176 && rect.top > spaceBelow
+                            const right = Math.max(8, window.innerWidth - rect.right)
+                            setMenuState(
+                              openUpward
+                                ? { id: d.id, bottom: window.innerHeight - rect.top + 4, right }
+                                : { id: d.id, top: rect.bottom + 4, right }
+                            )
+                          }}
                           aria-label={`Opciones de ${d.name}`}
                           aria-haspopup="menu"
                           aria-expanded={menuId === d.id}
@@ -709,54 +742,6 @@ export default function StudySpace({
                         </button>
                       </div>
                     )}
-
-                    {menuId === d.id && (
-                      <>
-                        <div className="fixed inset-0 z-10" onClick={() => setMenuId(null)} />
-                        <div
-                          role="menu"
-                          className="absolute top-full right-1 z-20 mt-1 w-44 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
-                        >
-                          {!isMissing && (
-                            <button
-                              role="menuitem"
-                              type="button"
-                              onClick={() => openExpandedPdf(d)}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-accent-soft"
-                            >
-                              <Maximize size={13} /> Abrir en modo grande
-                            </button>
-                          )}
-                          <button
-                            role="menuitem"
-                            type="button"
-                            onClick={() => startRename(d)}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
-                          >
-                            <Pencil size={13} /> Renombrar
-                          </button>
-                          {supportsNativePaths && (
-                            <button
-                              role="menuitem"
-                              type="button"
-                              onClick={() => void relocateDoc(d)}
-                              title="Si moviste el PDF de carpeta, actualízalo sin perder tus anotaciones"
-                              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
-                            >
-                              <FolderSearch size={13} /> Localizar archivo…
-                            </button>
-                          )}
-                          <button
-                            role="menuitem"
-                            type="button"
-                            onClick={() => void remove(d)}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
-                          >
-                            <Trash2 size={13} /> Eliminar
-                          </button>
-                        </div>
-                      </>
-                    )}
                   </li>
                 )
               })}
@@ -764,6 +749,66 @@ export default function StudySpace({
           </div>
         </aside>
         )}
+
+        {menuState &&
+          (() => {
+            const d = filteredDocs.find((doc) => doc.id === menuState.id)
+            if (!d) return null
+            const isMissing = missing.has(d.id)
+            return createPortal(
+              <>
+                <div className="fixed inset-0 z-[60]" onClick={() => setMenuState(null)} />
+                <div
+                  role="menu"
+                  style={{
+                    top: menuState.top,
+                    bottom: menuState.bottom,
+                    right: menuState.right
+                  }}
+                  className="fixed z-[61] w-44 overflow-hidden rounded-xl border border-line bg-surface-strong py-1 shadow-xl"
+                >
+                  {!isMissing && (
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => openExpandedPdf(d)}
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-accent-soft"
+                    >
+                      <Maximize size={13} /> Abrir en modo grande
+                    </button>
+                  )}
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => startRename(d)}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                  >
+                    <Pencil size={13} /> Renombrar
+                  </button>
+                  {supportsNativePaths && (
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={() => void relocateDoc(d)}
+                      title="Si moviste el PDF de carpeta, actualízalo sin perder tus anotaciones"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent-soft"
+                    >
+                      <FolderSearch size={13} /> Localizar archivo…
+                    </button>
+                  )}
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => void remove(d)}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-accent-soft"
+                  >
+                    <Trash2 size={13} /> Eliminar
+                  </button>
+                </div>
+              </>,
+              document.body
+            )
+          })()}
 
         {/* ── Área central de estudio ─────────────────────────────────── */}
         {!showMobileList && (
