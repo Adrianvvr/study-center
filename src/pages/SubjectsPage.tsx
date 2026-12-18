@@ -296,7 +296,7 @@ export default function SubjectsPage({
                     onClick={() => remove(s.id, s.name)}
                     aria-label="Eliminar asignatura"
                     title="Eliminar asignatura"
-                    className="rounded-lg p-1 text-muted opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100"
+                    className="rounded-lg p-1 text-muted opacity-80 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100 sm:opacity-0"
                   >
                     <Trash2 size={15} />
                   </button>

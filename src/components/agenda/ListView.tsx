@@ -196,7 +196,7 @@ const ListDayRow = memo(function ListDayRow({
                     onSelectDay(cell.iso)
                     onOpenDetail(cell.iso)
                   }}
-                  className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                  className={`flex cursor-pointer flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
                     exam
                       ? 'border-accent/60 bg-accent-soft font-semibold text-ink'
                       : 'border-line bg-surface text-ink'
@@ -210,20 +210,20 @@ const ListDayRow = memo(function ListDayRow({
                     }}
                     aria-label={`${r.done ? 'Marcar pendiente' : 'Marcar completado'}: ${r.title}`}
                     aria-pressed={r.done}
-                    className={`flex h-4 w-4 items-center justify-center rounded-full border ${
+                    className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                       r.done ? 'border-accent bg-accent text-bg' : 'border-muted'
                     }`}
                   >
                     {r.done && <Check size={10} />}
                   </button>
-                  {exam && <GraduationCap size={13} className="text-accent-strong" />}
-                  <span>
+                  {exam && <GraduationCap size={13} className="shrink-0 text-accent-strong" />}
+                  <span className="min-w-0 break-words">
                     {r.time ? `${r.time} · ` : ''}
                     {r.title}
                   </span>
                   {sub && (
                     <span
-                      className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900"
+                      className="max-w-40 truncate rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900"
                       style={{ backgroundColor: sub.color }}
                     >
                       {sub.name}

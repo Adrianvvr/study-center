@@ -432,7 +432,7 @@ export const MobileBottomNav = memo(function MobileBottomNav({
               }`}
             >
               <Icon size={18} />
-              <span className="max-w-full truncate px-0.5 text-[10px] leading-none font-medium">
+              <span className="max-w-full truncate px-0.5 text-[10px] leading-tight font-medium">
                 {MOBILE_SHORT_LABELS[id]}
               </span>
             </button>

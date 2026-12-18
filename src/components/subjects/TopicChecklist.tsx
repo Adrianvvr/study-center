@@ -447,7 +447,7 @@ export default function TopicChecklist({
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex min-w-[11rem] flex-1 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => handleToggleFullTopic(t.id)}
@@ -496,7 +496,7 @@ export default function TopicChecklist({
                           }
                         }}
                         title="Haz clic para renombrar"
-                        className="min-w-0 flex-1 cursor-pointer truncate rounded px-0.5 text-sm font-medium text-ink transition hover:text-accent-strong"
+                        className="min-w-0 flex-1 cursor-pointer line-clamp-2 rounded px-0.5 text-sm font-medium text-ink transition hover:text-accent-strong sm:truncate"
                       >
                         {t.title}
                       </span>
@@ -504,9 +504,9 @@ export default function TopicChecklist({
                   </div>
 
                   {/* Botón rápido de estado + reordenar + eliminar */}
-                  <div className="flex items-center gap-1">
+                  <div className="ml-auto flex items-center gap-1">
                     {filter === 'all' && topics.length > 1 && (
-                      <div className="mr-0.5 flex items-center opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                      <div className="mr-0.5 flex items-center opacity-80 transition group-hover:opacity-100 focus-within:opacity-100 sm:opacity-0">
                         <button
                           type="button"
                           onClick={() => moveTopic(t.id, -1)}

@@ -442,7 +442,7 @@ export function DayDetailModal({
                         <Bell size={14} className="shrink-0 text-muted" />
                       )}
 
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-[10rem] flex-1">
                         <p
                           className={`font-semibold text-ink ${r.done ? 'line-through opacity-60' : ''}`}
                         >
@@ -450,12 +450,12 @@ export function DayDetailModal({
                           {r.title}
                         </p>
                         {sub && (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-muted">
+                          <span className="inline-flex max-w-full items-center gap-1 text-[11px] text-muted">
                             <span
-                              className="h-2 w-2 rounded-full"
+                              className="h-2 w-2 shrink-0 rounded-full"
                               style={{ background: sub.color }}
                             />
-                            {sub.name}
+                            <span className="truncate">{sub.name}</span>
                           </span>
                         )}
                       </div>

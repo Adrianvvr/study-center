@@ -522,7 +522,7 @@ export default function SettingsPage(): React.JSX.Element {
       </Card>
 
       <Card title="Disposición">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
           {LAYOUTS.map((l) => (
             <button
               key={l.id}
@@ -558,7 +558,7 @@ export default function SettingsPage(): React.JSX.Element {
             </button>
           )}
         </div>
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
           {THEMES_WITH_IMAGE.map((t) => {
             const active = !settings.wallpaper && settings.wallpaperId === t.id
             const imgSrc = getThemeThumb(t.id)
@@ -582,7 +582,7 @@ export default function SettingsPage(): React.JSX.Element {
                     className="h-full w-full object-cover"
                   />
                 )}
-                <span className="absolute inset-x-0 bottom-0 bg-black/55 px-2 py-0.5 text-xs text-white">
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-2 py-0.5 text-xs text-white">
                   {t.emoji} {t.label}
                 </span>
               </button>
@@ -752,7 +752,7 @@ export default function SettingsPage(): React.JSX.Element {
             aria-modal="true"
             aria-labelledby="danger-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="glass w-full max-w-md space-y-4 border border-red-500/50 bg-surface-strong p-5 shadow-2xl"
+            className="glass max-h-full w-full max-w-md space-y-4 overflow-y-auto border border-red-500/50 bg-surface-strong p-5 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5 text-red-400">
@@ -879,19 +879,19 @@ export default function SettingsPage(): React.JSX.Element {
                   className="w-full rounded-xl border border-red-500/50 bg-surface px-3.5 py-2 text-sm font-semibold text-ink outline-none focus:border-red-500"
                 />
 
-                <div className="flex justify-between gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                   <button
                     type="button"
                     onClick={() => setConfirmStep(1)}
-                    className="rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                    className="whitespace-nowrap rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
                   >
                     ← Volver
                   </button>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => setDangerModalOpen(false)}
-                      className="rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
+                      className="whitespace-nowrap rounded-xl bg-surface px-3.5 py-2 text-xs font-medium text-muted hover:text-ink"
                     >
                       Cancelar
                     </button>
@@ -900,7 +900,7 @@ export default function SettingsPage(): React.JSX.Element {
                       disabled={!confirmWordOk}
                       title={confirmWordOk ? undefined : 'Escribe NUEVO CURSO para habilitarlo'}
                       onClick={executeResetCourse}
-                      className="flex items-center gap-1.5 rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-600 disabled:opacity-35"
+                      className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-red-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-600 disabled:opacity-35"
                     >
                       <Trash2 size={14} /> Vaciar para nuevo curso
                     </button>

@@ -370,7 +370,7 @@ function DayInspectorBody({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition group-hover:opacity-100 focus-within:opacity-100 sm:opacity-0">
                       <button
                         type="button"
                         onClick={() => setEditingRemId(r.id)}
@@ -454,7 +454,7 @@ function DayInspectorBody({
                   >
                     {t.text}
                   </span>
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="flex shrink-0 items-center gap-0.5 opacity-80 transition group-hover:opacity-100 focus-within:opacity-100 sm:opacity-0">
                     {!t.done && (
                       <button
                         type="button"

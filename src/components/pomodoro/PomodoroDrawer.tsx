@@ -237,8 +237,12 @@ const PomodoroDrawer = memo(function PomodoroDrawer({
     <AnimatePresence>
       {open && (
         <>
-          {/* Clic fuera para cerrar (transparente: no oscurece el PDF ni la vista de estudio) */}
-          <div className="fixed inset-0 z-[55]" onClick={onClose} aria-hidden />
+          {/* Clic fuera para cerrar (velo sutil solo en móvil para separar barras) */}
+          <div
+            className="fixed inset-0 z-[55] bg-black/35 sm:bg-transparent"
+            onClick={onClose}
+            aria-hidden
+          />
           <motion.aside
             ref={drawerRef}
             key="pomodoro-drawer"
@@ -283,7 +287,7 @@ const PomodoroDrawer = memo(function PomodoroDrawer({
 
             <PomodoroDrawerBody />
 
-            <footer className="border-t border-line/70 px-4 py-2 text-[11px] text-muted">
+            <footer className="hidden border-t border-line/70 px-4 py-2 text-[11px] text-muted sm:block">
               <kbd className="rounded bg-line/50 px-1 py-0.5 font-mono text-[10px]">
                 Ctrl+Mayús+P
               </kbd>{' '}

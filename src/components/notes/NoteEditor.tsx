@@ -254,7 +254,7 @@ export default function NoteEditor({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
       {/* Cabecera: Título + Asignatura + Acciones */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <input
           value={displayTitle}
           onChange={(e) => onUpdate({ title: e.target.value })}
@@ -276,7 +276,7 @@ export default function NoteEditor({
             value={note.subjectId ?? ''}
             onChange={(e) => onUpdate({ subjectId: e.target.value || null })}
             aria-label="Asignatura vinculada"
-            className="rounded-lg border border-line bg-surface-strong px-2.5 py-1 text-xs text-ink outline-none focus:border-accent"
+            className="min-w-0 max-w-full truncate rounded-lg border border-line bg-surface-strong px-2.5 py-1 text-xs text-ink outline-none focus:border-accent sm:max-w-56"
           >
             <option value="">Sin asignatura</option>
             {subjects.map((s) => (

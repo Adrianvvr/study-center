@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import {
   ArrowLeft,
@@ -19,6 +20,7 @@ import type { PdfDocMeta } from '../../shared/types'
 import type { FullSubject } from '../../lib/subjects'
 import { daysLabel, daysLeft, formatFullDate, formatMinutes, localDateStr } from '../../lib/dates'
 import { listDocs } from '../../lib/pdfStore'
+import { useBackHandler } from '../../lib/backHandler'
 import { nextExam, subjectExams, topicCounts } from '../../lib/subjects'
 import {
   useDataActions,
@@ -69,7 +71,8 @@ export default function SubjectDetail({
   const [activeTab, setActiveTab] = useState<DetailTab>(initialTab)
   const [editingTitle, setEditingTitle] = useState(false)
   const [name, setName] = useState(subject.name)
-  const [colorPickerOpen, setColorPickerOpen] = useState(false)
+  const [colorMenuPos, setColorMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const colorPickerOpen = colorMenuPos !== null
 
   // Contador de documentos PDF de la asignatura para la pestaña PDFs
   const [docsCount, setDocsCount] = useState(0)
@@ -92,17 +95,42 @@ export default function SubjectDetail({
     }
   }, [subject.id])
 
-  // Esc cierra el selector de color (sin disparar el atajo global de Esc)
+  // Esc, resize o scroll cierran el selector de color (sin disparar el atajo global de Esc)
   useEffect(() => {
     if (!colorPickerOpen) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       e.stopPropagation()
-      setColorPickerOpen(false)
+      setColorMenuPos(null)
     }
+    const closeMenu = (): void => setColorMenuPos(null)
     document.addEventListener('keydown', onKey, true)
-    return () => document.removeEventListener('keydown', onKey, true)
+    window.addEventListener('resize', closeMenu)
+    window.addEventListener('scroll', closeMenu, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('resize', closeMenu)
+      window.removeEventListener('scroll', closeMenu, true)
+    }
   }, [colorPickerOpen])
+
+  useBackHandler(true, () => {
+    if (colorPickerOpen) {
+      setColorMenuPos(null)
+      return true
+    }
+    if (editingTitle) {
+      setEditingTitle(false)
+      setName(subject.name)
+      return true
+    }
+    if (examFormOpen) {
+      setExamFormOpen(false)
+      return true
+    }
+    onBack()
+    return true
+  })
 
   const studyMinutes = useMemo(
     () => sessions.filter((s) => s.subjectId === subject.id).reduce((acc, s) => acc + s.minutes, 0),
@@ -158,7 +186,7 @@ export default function SubjectDetail({
 
   const handleChangeColor = (newColor: string): void => {
     updateSubject(subject.id, { color: newColor })
-    setColorPickerOpen(false)
+    setColorMenuPos(null)
   }
 
   const handleDelete = async (): Promise<void> => {
@@ -198,7 +226,7 @@ export default function SubjectDetail({
     <div className="space-y-5 pb-20">
       {/* Barra superior: migas de pan + cambio rápido de asignatura + Pomodoro + eliminar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Ruta actual" className="flex min-w-0 items-center gap-1.5">
+        <nav aria-label="Ruta actual" className="flex min-w-0 flex-1 items-center gap-1.5">
           <button
             type="button"
             onClick={onBack}
@@ -216,7 +244,7 @@ export default function SubjectDetail({
                 onChange={(e) => onSelectSubject(e.target.value)}
                 aria-label="Cambiar de asignatura"
                 title="Cambiar rápidamente a otra asignatura"
-                className="max-w-52 cursor-pointer truncate rounded-xl border border-line/70 bg-surface px-3 py-2 text-sm font-semibold text-ink outline-none transition hover:border-accent hover:bg-surface-strong focus:border-accent"
+                className="min-w-0 flex-1 cursor-pointer truncate rounded-xl border border-line/70 bg-surface px-3 py-2 text-sm font-semibold text-ink outline-none transition hover:border-accent hover:bg-surface-strong focus:border-accent sm:max-w-52 sm:flex-none"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id} className="bg-surface-strong text-ink">
@@ -269,7 +297,17 @@ export default function SubjectDetail({
             <div className="relative shrink-0">
               <button
                 type="button"
-                onClick={() => setColorPickerOpen((o) => !o)}
+                onClick={(e) => {
+                  if (colorMenuPos) {
+                    setColorMenuPos(null)
+                    return
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect()
+                  const menuWidth = 200
+                  const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuWidth - 8)
+                  const top = Math.min(rect.bottom + 8, window.innerHeight - 56)
+                  setColorMenuPos({ top, left })
+                }}
                 title="Cambiar color de la asignatura"
                 aria-label="Cambiar color de la asignatura"
                 aria-haspopup="true"
@@ -277,28 +315,35 @@ export default function SubjectDetail({
                 className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-surface shadow-sm transition hover:scale-110"
                 style={{ backgroundColor: subject.color }}
               />
-              {colorPickerOpen && (
-                <>
-                  <div className="fixed inset-0 z-10" onClick={() => setColorPickerOpen(false)} />
-                  <div
-                    role="group"
-                    aria-label="Colores disponibles"
-                    className="absolute top-11 left-0 z-20 flex gap-1.5 rounded-xl border border-line bg-surface-strong p-2 shadow-lg"
-                  >
-                    {COLORS.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => handleChangeColor(c)}
-                        aria-label={`Color ${c}`}
-                        aria-pressed={subject.color === c}
-                        className="h-6 w-6 rounded-full transition hover:scale-110"
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
+              {colorMenuPos &&
+                createPortal(
+                  <>
+                    <div
+                      className="fixed inset-0 z-[60]"
+                      onClick={() => setColorMenuPos(null)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="group"
+                      aria-label="Colores disponibles"
+                      style={{ top: colorMenuPos.top, left: colorMenuPos.left }}
+                      className="fixed z-[61] flex gap-1.5 rounded-xl border border-line bg-surface-strong p-2 shadow-xl"
+                    >
+                      {COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => handleChangeColor(c)}
+                          aria-label={`Color ${c}`}
+                          aria-pressed={subject.color === c}
+                          className="h-6 w-6 rounded-full transition hover:scale-110"
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
+                  </>,
+                  document.body
+                )}
             </div>
 
             <div className="min-w-0 flex-1">

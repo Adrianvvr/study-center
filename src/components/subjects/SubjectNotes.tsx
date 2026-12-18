@@ -186,7 +186,7 @@ export default function SubjectNotes({
                       className={`rounded-lg p-1 transition ${
                         n.pinned
                           ? 'text-accent-strong'
-                          : 'text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-accent-soft hover:text-ink focus-visible:opacity-100'
+                          : 'text-muted opacity-80 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-accent-soft hover:text-ink focus-visible:opacity-100 sm:opacity-0'
                       }`}
                     >
                       <Pin size={13} className={n.pinned ? 'fill-current' : ''} />

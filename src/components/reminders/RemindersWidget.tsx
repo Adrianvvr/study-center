@@ -93,8 +93,12 @@ function RemindersDrawerPanel({ onClose }: { onClose: () => void }): React.JSX.E
 
   return (
     <>
-      {/* Clic fuera para cerrar (transparente: no oscurece la vista) */}
-      <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden />
+      {/* Clic fuera para cerrar (velo sutil solo en móvil para separar barras) */}
+      <div
+        className="fixed inset-0 z-40 bg-black/35 sm:bg-transparent"
+        onClick={onClose}
+        aria-hidden
+      />
       <motion.aside
         ref={drawerRef}
         key="reminders-drawer"
@@ -110,10 +114,12 @@ function RemindersDrawerPanel({ onClose }: { onClose: () => void }): React.JSX.E
       >
         <header className="flex items-center gap-2 border-b border-line px-4 py-3">
           <Bell size={17} className="text-accent-strong" />
-          <h2 className="flex-1 text-sm font-semibold">Recordatorios</h2>
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">Recordatorios</h2>
           {pendingCount > 0 && (
-            <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg">
-              {pendingCount} pendientes
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-bg">
+              {pendingCount}
+              <span className="hidden sm:inline"> pendientes</span>
+              <span className="sm:hidden"> pend.</span>
             </span>
           )}
           {completedNonExams.length > 0 && (
@@ -121,7 +127,7 @@ function RemindersDrawerPanel({ onClose }: { onClose: () => void }): React.JSX.E
               type="button"
               onClick={() => completedNonExams.forEach((r) => deleteReminder(r.id))}
               title={`Limpiar ${completedNonExams.length} recordatorio(s) ya completado(s)`}
-              className="flex items-center gap-1 rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-accent-soft px-2 py-1 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
             >
               <Sparkles size={11} /> Limpiar ({completedNonExams.length})
             </button>

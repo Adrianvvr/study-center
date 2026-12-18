@@ -42,7 +42,7 @@ const ExamBanner = memo(function ExamBanner({
             type="button"
             onClick={onOpenAgenda}
             title="Ver en la Agenda"
-            className="flex-1 text-left transition hover:text-accent-strong"
+            className="min-w-0 flex-1 text-left transition hover:text-accent-strong [overflow-wrap:anywhere]"
           >
             <strong>{next.reminder.title}</strong>{' '}
             <span className="text-muted">

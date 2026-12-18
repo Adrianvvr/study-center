@@ -167,8 +167,8 @@ export default function HomePage({
   return (
     <div className="space-y-4 pb-8 sm:space-y-5 sm:pb-14">
       <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-        <div className="on-wallpaper px-3 py-1.5 sm:py-2">
-          <h1 className="text-xl font-semibold sm:text-3xl">
+        <div className="on-wallpaper min-w-0 max-w-full px-3 py-1.5 sm:py-2">
+          <h1 className="break-words text-xl font-semibold sm:text-3xl">
             {greeting()}
             {name ? `, ${name}` : ''}
           </h1>
@@ -213,21 +213,21 @@ export default function HomePage({
       </div>
 
       {(lastSubject || lastPdf || recentNote) && (
-        <div className="on-wallpaper flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+        <div className="on-wallpaper flex max-w-full flex-wrap items-center gap-2 px-3 py-2 text-xs">
           <span className="font-medium text-muted">Continuar donde lo dejaste:</span>
           {lastSubject && onOpenSubject && (
             <button
               type="button"
               onClick={() => onOpenSubject(lastSubject.id)}
-              className="glass flex items-center gap-2 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+              className="glass flex max-w-full min-w-0 items-center gap-2 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
             >
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: lastSubject.color }}
               />
-              <BookOpen size={13} className="text-accent-strong" />
-              <span>{lastSubject.name}</span>
-              <span className="text-muted">({lastSubject.progress}%)</span>
+              <BookOpen size={13} className="shrink-0 text-accent-strong" />
+              <span className="truncate">{lastSubject.name}</span>
+              <span className="shrink-0 text-muted">({lastSubject.progress}%)</span>
             </button>
           )}
           {lastPdf && onOpenSubject && (
@@ -236,9 +236,9 @@ export default function HomePage({
               onClick={() =>
                 onOpenSubject(lastPdf.subjectId, { tab: 'docs', docId: lastPdf.docId })
               }
-              className="glass flex items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+              className="glass flex max-w-full min-w-0 items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
             >
-              <FileText size={13} className="text-accent-strong" />
+              <FileText size={13} className="shrink-0 text-accent-strong" />
               <span className="max-w-48 truncate">{lastPdf.name}</span>
             </button>
           )}
@@ -246,9 +246,9 @@ export default function HomePage({
             <button
               type="button"
               onClick={() => onOpenNotes({ noteId: recentNote.id })}
-              className="glass flex items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
+              className="glass flex max-w-full min-w-0 items-center gap-1.5 px-3 py-1.5 font-medium text-ink transition hover:-translate-y-0.5 hover:border-accent"
             >
-              <NotebookPen size={13} className="text-accent-strong" />
+              <NotebookPen size={13} className="shrink-0 text-accent-strong" />
               <span className="max-w-48 truncate">{getNoteDisplay(recentNote).heading}</span>
             </button>
           )}
@@ -258,11 +258,11 @@ export default function HomePage({
       {/* Bloque principal accionable en 2 columnas equilibradas: Plan de hoy + Exámenes */}
       <div className="grid items-start gap-3.5 sm:gap-4 lg:grid-cols-[1.45fr_1fr]">
         {/* Panel accionable: Tu plan de hoy (conectado en vivo con la Agenda y Recordatorios) */}
-        <section className="glass space-y-3 p-3.5 sm:p-5">
+        <section className="glass min-w-0 space-y-3 p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ListChecks size={18} className="text-accent-strong" />
-              <h2 className="text-sm font-semibold text-ink">
+            <div className="flex min-w-0 items-center gap-2">
+              <ListChecks size={18} className="shrink-0 text-accent-strong" />
+              <h2 className="truncate text-sm font-semibold text-ink">
                 Tu plan de hoy ·{' '}
                 <span className="font-normal text-muted">{formatLongDate(todayIso)}</span>
               </h2>
@@ -270,14 +270,14 @@ export default function HomePage({
             <button
               type="button"
               onClick={() => onNavigate('agenda')}
-              className="text-xs font-medium text-accent-strong hover:underline"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-accent-strong hover:underline"
             >
               Editar en Agenda →
             </button>
           </div>
 
           {todayNote && (
-            <p className="rounded-xl border border-line/60 bg-surface-strong/50 px-3 py-2 text-xs leading-relaxed whitespace-pre-line text-ink">
+            <p className="rounded-xl border border-line/60 bg-surface-strong/50 px-3 py-2 text-xs leading-relaxed whitespace-pre-line text-ink [overflow-wrap:anywhere]">
               {todayNote}
             </p>
           )}
@@ -290,7 +290,7 @@ export default function HomePage({
                 return (
                   <li
                     key={r.id}
-                    className="flex items-center gap-2.5 rounded-xl bg-surface-strong/60 px-3 py-1.5 text-xs"
+                    className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-strong/60 px-3 py-1.5 text-xs sm:flex-nowrap sm:gap-2.5"
                   >
                     <button
                       type="button"
@@ -307,7 +307,7 @@ export default function HomePage({
                       {r.done && <Check size={10} />}
                     </button>
                     <span
-                      className={`flex-1 ${r.done ? 'text-muted line-through' : 'font-medium text-ink'}`}
+                      className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${r.done ? 'text-muted line-through' : 'font-medium text-ink'}`}
                     >
                       {r.time ? `${r.time} · ` : ''}
                       {r.title}
@@ -316,7 +316,7 @@ export default function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenSubject?.(sub.id)}
-                        className="rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900 transition hover:opacity-85"
+                        className="max-w-36 shrink-0 truncate rounded-full px-1.5 py-0.2 text-[10px] font-semibold text-gray-900 transition hover:opacity-85"
                         style={{ backgroundColor: sub.color }}
                       >
                         {sub.name}
@@ -334,7 +334,7 @@ export default function HomePage({
               {todayTasks.map((t) => (
                 <li
                   key={t.id}
-                  className="group flex items-center gap-2.5 rounded-xl bg-surface/60 px-3 py-1.5 text-xs"
+                  className="group flex min-w-0 items-center gap-2.5 rounded-xl bg-surface/60 px-3 py-1.5 text-xs"
                 >
                   <button
                     type="button"
@@ -353,7 +353,7 @@ export default function HomePage({
                   >
                     {t.done && <Check size={10} />}
                   </button>
-                  <span className={`flex-1 ${t.done ? 'text-muted line-through' : 'text-ink'}`}>
+                  <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${t.done ? 'text-muted line-through' : 'text-ink'}`}>
                     {t.text}
                   </span>
                   <button
@@ -365,7 +365,7 @@ export default function HomePage({
                     }
                     title="Eliminar tarea"
                     aria-label={`Eliminar tarea «${t.text}»`}
-                    className="rounded p-0.5 text-muted opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100"
+                    className="shrink-0 rounded p-0.5 text-muted opacity-80 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:text-red-400 focus-visible:opacity-100 sm:opacity-0"
                   >
                     <X size={13} />
                   </button>
@@ -394,7 +394,7 @@ export default function HomePage({
         </section>
 
         {/* Próximos exámenes */}
-        <section className="glass space-y-3 p-3.5 sm:p-5">
+        <section className="glass min-w-0 space-y-3 p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarClock size={18} className="shrink-0 text-accent-strong" />
@@ -414,8 +414,8 @@ export default function HomePage({
               {nextExam && nextExam.date && (
                 <div className="rounded-xl border border-accent/35 bg-accent-soft/25 p-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <strong className="text-sm text-ink">{nextExam.title}</strong>
-                    <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-bg">
+                    <strong className="min-w-0 text-sm text-ink [overflow-wrap:anywhere]">{nextExam.title}</strong>
+                    <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-bg">
                       {daysLabel(daysLeft(nextExam.date) ?? 0)}
                     </span>
                   </div>
@@ -428,7 +428,7 @@ export default function HomePage({
                       <button
                         type="button"
                         onClick={() => onOpenSubject?.(nextExam.subjectId!)}
-                        className="rounded-full bg-surface-strong px-2 py-0.2 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
+                        className="max-w-40 truncate rounded-full bg-surface-strong px-2 py-0.2 text-[10px] font-semibold text-accent-strong transition hover:bg-accent hover:text-bg"
                       >
                         {subjectMap.get(nextExam.subjectId)?.name}
                       </button>
@@ -446,13 +446,13 @@ export default function HomePage({
                         key={ex.id}
                         className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-surface-strong/50 px-2.5 py-1.5"
                       >
-                        <div className="flex min-w-0 items-center gap-1.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
                           <span className="truncate font-medium text-ink">{ex.title}</span>
                           {sub && (
                             <button
                               type="button"
                               onClick={() => onOpenSubject?.(sub.id)}
-                              className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
+                              className="max-w-40 shrink-0 truncate rounded-full bg-accent-soft px-1.5 py-0.2 text-[10px] font-medium text-accent-strong transition hover:bg-accent hover:text-bg"
                             >
                               {sub.name}
                             </button>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { registerBackHandler } from '../lib/backHandler'
 
 /** Pila de diálogos abiertos: solo el de arriba responde a Esc y atrapa el foco. */
 const stack: symbol[] = []
@@ -79,9 +80,15 @@ export function useDialogA11y(
 
     // Fase de captura en document: se ejecuta antes que el listener global de window
     document.addEventListener('keydown', onKeyDown, true)
+    const unregisterBack = registerBackHandler(() => {
+      if (stack[stack.length - 1] !== id) return false
+      onCloseRef.current()
+      return true
+    })
     return () => {
       cancelAnimationFrame(raf)
       document.removeEventListener('keydown', onKeyDown, true)
+      unregisterBack()
       const i = stack.indexOf(id)
       if (i !== -1) stack.splice(i, 1)
       if (previous && document.contains(previous)) previous.focus({ preventScroll: true })

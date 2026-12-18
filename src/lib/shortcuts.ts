@@ -1,3 +1,5 @@
+import { NAV_ITEMS } from './nav'
+
 export interface ShortcutDef {
   keys: string[]
   label: string
@@ -21,15 +23,10 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     title: 'Navegación',
-    items: [
-      { keys: ['Ctrl', '1'], label: 'Inicio' },
-      { keys: ['Ctrl', '2'], label: 'Agenda' },
-      { keys: ['Ctrl', '3'], label: 'Pomodoro' },
-      { keys: ['Ctrl', '4'], label: 'Asignaturas' },
-      { keys: ['Ctrl', '5'], label: 'Notas' },
-      { keys: ['Ctrl', '6'], label: 'Motivación' },
-      { keys: ['Ctrl', '7'], label: 'Ajustes' }
-    ]
+    items: NAV_ITEMS.map((item, idx) => ({
+      keys: ['Ctrl', String(idx + 1)],
+      label: item.label
+    }))
   },
   {
     title: 'General',

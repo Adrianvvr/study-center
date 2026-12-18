@@ -1422,7 +1422,7 @@ export default function PdfViewer({
 
       {/* Herramientas de anotación — solo en modo edición (una fila desplazable en móvil) */}
       {viewMode === 'edit' && (
-        <div className="flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-line/60 px-2 py-1.5 sm:flex-wrap sm:gap-2 sm:px-3">
+        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-line/60 px-2 py-1.5 sm:flex-wrap sm:gap-2 sm:px-3">
           {TOOLS.map((t) => (
             <button
               key={t.id}
@@ -1450,8 +1450,8 @@ export default function PdfViewer({
             className={`${btn(false)} disabled:opacity-40`}
           >
             <ImagePlus size={15} />
-            <span className="hidden xl:inline">Subir </span>
-            <span>imagen</span>
+            <span className="hidden xl:inline">Subir imagen</span>
+            <span className="xl:hidden">Imagen</span>
           </button>
 
           <button

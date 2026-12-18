@@ -31,6 +31,7 @@ import { platformAdapter } from '../../../services/platformAdapter'
 import ErrorBoundary from '../../ui/ErrorBoundary'
 import { useConfirm } from '../../ui/ConfirmProvider'
 import { isDialogOpen } from '../../../hooks/useDialogA11y'
+import { useBackHandler } from '../../../lib/backHandler'
 import { RailPomodoro, StudyCompanion, type CompanionTab } from './StudyCompanion'
 
 // pdf.js es pesado: solo se descarga al abrir un documento
@@ -69,16 +70,6 @@ export default function StudySpace({
       return null
     }
   })
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = (e: MediaQueryListEvent): void => setIsMobile(e.matches)
-    setIsMobile(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-
   const [companion, setCompanion] = useState<CompanionTab | null>(() => {
     if (typeof window !== 'undefined' && window.innerWidth < 768) return null
     try {
@@ -92,6 +83,20 @@ export default function StudySpace({
   const [activeId, setActiveId] = useState<string | null>(initialDocId)
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024)
   const [expanded, setExpanded] = useState(false)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = (e: MediaQueryListEvent): void => {
+      setIsMobile(e.matches)
+      if (e.matches) {
+        setCompanion(null)
+        setExpanded(false)
+      }
+    }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -110,19 +115,31 @@ export default function StudySpace({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const supportsNativePaths = platformAdapter.pdf.supportsNativeFilePaths()
 
-  const toggleCompanion = useCallback((tab: CompanionTab): void => {
-    setLastCompanion(tab)
-    setCompanion((prev) => {
-      const next = prev === tab ? null : tab
+  const toggleCompanion = useCallback(
+    (tab: CompanionTab): void => {
+      setLastCompanion(tab)
+      const next = companion === tab ? null : tab
+      setCompanion(next)
+      if (next !== null && typeof window !== 'undefined' && window.innerWidth < 1360) {
+        setSidebarOpen(false)
+      }
       try {
         if (next) localStorage.setItem(COMPANION_KEY, next)
         else localStorage.removeItem(COMPANION_KEY)
       } catch {
         /* ignore */
       }
-      return next
-    })
-  }, [])
+    },
+    [companion]
+  )
+
+  const handleToggleSidebar = useCallback((): void => {
+    const next = !sidebarOpen
+    setSidebarOpen(next)
+    if (next && typeof window !== 'undefined' && window.innerWidth < 1150) {
+      setCompanion(null)
+    }
+  }, [sidebarOpen])
 
   const select = useCallback(
     (id: string | null): void => {
@@ -233,9 +250,10 @@ export default function StudySpace({
     }
   }, [docs, supportsNativePaths])
 
-  // Esc cierra primero el menú de opciones o sale de pantalla completa
+  // Esc cierra primero menú contextual, panel lateral en móvil, pantalla completa o lector móvil
+  const inMobileReader = isMobile && docs.some((d) => d.id === activeId)
   useEffect(() => {
-    if (!expanded && !menuId) return
+    if (!expanded && !menuId && !(isMobile && companion) && !inMobileReader) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return
       if (isDialogOpen()) return
@@ -244,14 +262,47 @@ export default function StudySpace({
         setMenuState(null)
         return
       }
+      if (isMobile && companion) {
+        e.stopPropagation()
+        setCompanion(null)
+        return
+      }
       if (expanded && !(e.target as HTMLElement)?.matches('textarea,input')) {
         e.stopPropagation()
         exitExpanded()
+        return
+      }
+      if (inMobileReader && !(e.target as HTMLElement)?.matches('textarea,input')) {
+        e.stopPropagation()
+        select(null)
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [expanded, menuId, exitExpanded])
+  }, [expanded, menuId, isMobile, companion, inMobileReader, exitExpanded, select])
+
+  useBackHandler(
+    Boolean(menuId) || (isMobile && Boolean(companion)) || expanded || inMobileReader,
+    () => {
+      if (menuId) {
+        setMenuState(null)
+        return true
+      }
+      if (isMobile && companion) {
+        setCompanion(null)
+        return true
+      }
+      if (expanded) {
+        exitExpanded()
+        return true
+      }
+      if (inMobileReader) {
+        select(null)
+        return true
+      }
+      return false
+    }
+  )
 
   useEffect(() => {
     if (!menuId) return
@@ -711,7 +762,7 @@ export default function StudySpace({
                             onClick={() => openExpandedPdf(d)}
                             aria-label={`Abrir ${d.name} en modo grande`}
                             title="Abrir en modo grande"
-                            className="rounded-lg p-1.5 text-muted opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface hover:text-accent-strong focus-visible:opacity-100"
+                            className="rounded-lg p-1.5 text-muted opacity-80 transition group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-surface hover:text-accent-strong focus-visible:opacity-100 sm:opacity-0"
                           >
                             <Maximize size={13} />
                           </button>
@@ -836,7 +887,7 @@ export default function StudySpace({
                     onSelectDoc={select}
                     onPages={handleActivePages}
                     sidebarOpen={sidebarOpen}
-                    onToggleSidebar={() => setSidebarOpen((o) => !o)}
+                    onToggleSidebar={handleToggleSidebar}
                     expanded={expanded}
                     onToggleExpanded={toggleExpanded}
                     onRelocate={() => void relocateDoc(active)}

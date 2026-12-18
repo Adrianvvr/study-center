@@ -95,10 +95,10 @@ const MonthDayCell = memo(function MonthDayCell({
       } ${!visibleBySearch ? 'opacity-25' : ''}`}
     >
       {/* Cabecera: número del día + botón rápido + en hover */}
-      <div className="flex items-center justify-center gap-1 md:justify-between">
-        <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center justify-center gap-1 md:justify-between">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span
-            className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${
+            className={`flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1 text-xs font-bold ${
               cell.isToday
                 ? 'bg-accent text-bg shadow-xs'
                 : selected
@@ -111,7 +111,7 @@ const MonthDayCell = memo(function MonthDayCell({
             {cell.day}
           </span>
           {cell.isToday && (
-            <span className="hidden rounded-full bg-accent-soft px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-accent-strong uppercase md:inline">
+            <span className="hidden rounded-full bg-accent-soft px-1.5 py-0.2 text-[9px] font-bold tracking-wide text-accent-strong uppercase xl:inline">
               Hoy
             </span>
           )}
@@ -125,7 +125,7 @@ const MonthDayCell = memo(function MonthDayCell({
           }}
           title="Añadir examen o recordatorio este día"
           aria-label={`Añadir evento el día ${cell.day}`}
-          className="hidden rounded-md p-0.5 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-accent-soft hover:text-accent-strong focus-visible:opacity-100 md:inline-flex"
+          className="hidden shrink-0 rounded-md p-0.5 text-muted opacity-0 transition group-hover:opacity-100 hover:bg-accent-soft hover:text-accent-strong focus-visible:opacity-100 md:inline-flex"
         >
           <Plus size={13} />
         </button>

@@ -25,7 +25,7 @@ function loadWindowState(): WindowState {
   const fallback: WindowState = { width: 1240, height: 820, maximized: false }
   try {
     const raw = JSON.parse(readFileSync(winStateFile(), 'utf-8')) as Partial<WindowState>
-    const width = typeof raw.width === 'number' && raw.width >= 520 ? raw.width : fallback.width
+    const width = typeof raw.width === 'number' && raw.width >= 360 ? raw.width : fallback.width
     const height =
       typeof raw.height === 'number' && raw.height >= 480 ? raw.height : fallback.height
     if (typeof raw.x === 'number' && typeof raw.y === 'number') {
@@ -77,7 +77,7 @@ function createWindow(): void {
     y: saved.y,
     width: saved.width,
     height: saved.height,
-    minWidth: 520,
+    minWidth: 360,
     minHeight: 480,
     show: false,
     autoHideMenuBar: true,

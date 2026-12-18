@@ -1,5 +1,7 @@
 import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { Capacitor } from '@capacitor/core'
+import { App as CapApp } from '@capacitor/app'
 import { Undo2, X } from 'lucide-react'
 import Sidebar, { MobileBottomNav, MobileTopBar } from './Sidebar'
 import RemindersWidget from '../reminders/RemindersWidget'
@@ -7,6 +9,7 @@ import { useSettings } from '../../context/SettingsContext'
 import { useUndo } from '../../context/DataContext'
 import { NAV_ITEMS, type PageId } from '../../lib/nav'
 import { preloadableLazy } from '../../lib/preloadableLazy'
+import { dispatchBack, useBackHandler } from '../../lib/backHandler'
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts'
 import { useExamAlerts } from '../../hooks/useExamAlerts'
 import ExamBanner from '../reminders/ExamBanner'
@@ -297,6 +300,57 @@ export default function AppLayout(): React.JSX.Element {
     }
   })
 
+  useBackHandler(true, () => {
+    if (helpOpen) {
+      setHelpOpen(false)
+      return true
+    }
+    if (pomo.panelOpen) {
+      pomo.closePanel()
+      return true
+    }
+    if (remindersOpen) {
+      setRemindersOpen(false)
+      return true
+    }
+    if (pomo.rewardVisible) {
+      pomo.dismissReward()
+      return true
+    }
+    if (focus) {
+      setFocus(false)
+      return true
+    }
+    if (page !== 'home') {
+      navigate('home')
+      return true
+    }
+    return false
+  })
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let cancelled = false
+    let removeListener: (() => void) | undefined
+    void CapApp.addListener('backButton', () => {
+      if (!dispatchBack()) {
+        void CapApp.exitApp()
+      }
+    }).then((handle) => {
+      if (cancelled) {
+        void handle.remove()
+      } else {
+        removeListener = () => {
+          void handle.remove()
+        }
+      }
+    })
+    return () => {
+      cancelled = true
+      removeListener?.()
+    }
+  }, [])
+
   const maxWidthClass =
     page === 'agenda'
       ? 'max-w-[1440px]'
@@ -344,10 +398,12 @@ export default function AppLayout(): React.JSX.Element {
         ref={mainRef}
         id="contenido"
         tabIndex={-1}
-        className="relative min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-2 outline-none sm:p-4 lg:p-6"
+        className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 outline-none sm:p-4 lg:p-6 ${
+          page === 'notes' ? 'flex flex-col ' : ''
+        }${focus ? 'pt-13 pb-2 sm:pt-4 lg:pt-6' : 'py-2'}`}
       >
         {!focus && (
-          <div className={`mx-auto ${maxWidthClass}`}>
+          <div className={`mx-auto w-full shrink-0 ${maxWidthClass}`}>
             <ExamBanner onOpenAgenda={openAgenda} />
           </div>
         )}
@@ -358,7 +414,7 @@ export default function AppLayout(): React.JSX.Element {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className={`mx-auto h-full ${maxWidthClass}`}
+            className={`mx-auto w-full ${maxWidthClass} ${page === 'notes' ? 'min-h-0 flex-1' : 'h-full'}`}
           >
             <ErrorBoundary resetKey={page} label="esta sección">
               <Suspense

@@ -6,6 +6,7 @@ import { useDataActions, useNotes, useSubjects } from '../context/DataContext'
 import NoteEditor from '../components/notes/NoteEditor'
 import { getNoteDisplay, sortNotes } from '../lib/notes'
 import { formatDayMonth } from '../lib/dates'
+import { useBackHandler } from '../lib/backHandler'
 
 interface NotesPageProps {
   initialNoteId?: string | null
@@ -129,6 +130,11 @@ export default function NotesPage({
 
   const showMobileEditor = mobileEditorOpen && Boolean(current)
 
+  useBackHandler(showMobileEditor, () => {
+    setMobileEditorOpen(false)
+    return true
+  })
+
   return (
     <div className="flex h-full flex-col gap-3 pb-2 md:flex-row md:gap-4 md:pb-4">
       {/* Columna izquierda: listado y filtros */}
@@ -184,7 +190,7 @@ export default function NotesPage({
             setSelectedId(null)
           }}
           aria-label="Filtrar por asignatura"
-          className="rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-sm outline-none focus:border-accent"
+          className="w-full min-w-0 truncate rounded-lg border border-line bg-surface-strong px-2 py-1.5 text-sm outline-none focus:border-accent"
         >
           <option value="all">Todas las asignaturas</option>
           <option value="none">Sin asignatura</option>
