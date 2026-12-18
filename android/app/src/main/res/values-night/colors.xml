@@ -9,4 +9,8 @@
     <color name="widget_badge_bg">#2E1065</color>
     <color name="widget_badge_text">#DDD6FE</color>
     <color name="widget_progress_track">#374151</color>
+    <color name="widget_divider">#2D3748</color>
+    <color name="widget_exam_bg">#451A03</color>
+    <color name="widget_exam_text">#FCD34D</color>
+    <color name="widget_done_text">#86EFAC</color>
 </resources>

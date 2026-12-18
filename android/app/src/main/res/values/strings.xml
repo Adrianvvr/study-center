@@ -10,4 +10,8 @@
     <string name="widget_pomodoro_idle">Pomodoro · 25 min</string>
     <string name="widget_progress_placeholder">Progreso 0% · Al día</string>
     <string name="widget_today_placeholder">Hoy: 0 min</string>
+    <string name="widget_today_label">Study Center · Hoy</string>
+    <string name="widget_today_description">Widget compacto con tus próximas 3 tareas o recordatorios, racha de estudio, tiempo de hoy y cuenta atrás al próximo examen.</string>
+    <string name="widget_today_empty">✓ ¡Todo al día! Sin tareas pendientes</string>
+    <string name="widget_today_no_exam">Sin exámenes próximos</string>
 </resources>

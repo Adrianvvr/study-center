@@ -134,4 +134,53 @@ describe('src/services/widgetBridge', () => {
       value: JSON.stringify(payload)
     })
   })
+
+  it('calcula racha, progreso diario, lista de hasta 3 items y contador extra para el widget Hoy', () => {
+    const today = localDateStr()
+    const [y, m, d] = today.split('-').map(Number)
+    const fmt = (delta: number): string => {
+      const dt = new Date(y, m - 1, d + delta)
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    }
+    const yesterday = fmt(-1)
+    const twoDaysAgo = fmt(-2)
+    const tomorrow = fmt(1)
+
+    const data = buildWidgetStudyData({
+      today,
+      subjects: [],
+      reminders: [
+        { id: 'r1', title: 'Examen Cálculo', date: tomorrow, time: '09:00', isExam: true, done: false },
+        { id: 'r2', title: 'Subir entrega', date: today, time: '18:00', isExam: false, done: false },
+        { id: 'r3', title: 'Revisar apuntes', date: today, isExam: false, done: true }
+      ],
+      sessions: [
+        { id: 's1', subjectId: 'a', date: today, minutes: 25, endedAt: '' },
+        { id: 's2', subjectId: 'a', date: yesterday, minutes: 30, endedAt: '' },
+        { id: 's3', subjectId: 'a', date: twoDaysAgo, minutes: 20, endedAt: '' }
+      ],
+      agenda: {
+        [today]: {
+          text: '',
+          tasks: [
+            { id: 't1', text: 'Ejercicios tema 2', done: false },
+            { id: 't2', text: 'Esquema tema 3', done: false },
+            { id: 't3', text: 'Leer resumen', done: true }
+          ]
+        }
+      },
+      pomodoro: { phase: 'study', running: false, remainingSec: 1500, totalSec: 1500 }
+    })
+
+    expect(data.streakDays).toBe(3)
+    expect(data.todayDoneCount).toBe(2)
+    expect(data.todayTotalCount).toBe(5)
+    expect(data.nextExamTitle).toBe('Examen Cálculo')
+    expect(data.nextExamBadge).toBe('Mañ. 09:00')
+    expect(data.agendaItems).toHaveLength(3)
+    expect(data.agendaItems[0]).toEqual({ title: 'Subir entrega', meta: '18:00', kind: 'reminder' })
+    expect(data.agendaItems[1]).toEqual({ title: 'Ejercicios tema 2', meta: 'Hoy', kind: 'agenda' })
+    expect(data.agendaItems[2]).toEqual({ title: 'Esquema tema 3', meta: 'Hoy', kind: 'agenda' })
+    expect(data.moreItemsCount).toBe(1)
+  })
 })

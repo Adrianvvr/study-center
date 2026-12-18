@@ -16,15 +16,22 @@ class WidgetBridgePlugin : Plugin() {
         try {
             val appContext = context.applicationContext
             val appWidgetManager = AppWidgetManager.getInstance(appContext)
-            val widgetComponent = ComponentName(appContext, StudyCenterWidgetProvider::class.java)
-            val appWidgetIds = appWidgetManager.getAppWidgetIds(widgetComponent)
+            val providers = listOf(
+                StudyCenterWidgetProvider::class.java,
+                StudyCenterTodayWidgetProvider::class.java
+            )
 
-            if (appWidgetIds.isNotEmpty()) {
-                val updateIntent = Intent(appContext, StudyCenterWidgetProvider::class.java).apply {
-                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+            for (providerClass in providers) {
+                val widgetComponent = ComponentName(appContext, providerClass)
+                val appWidgetIds = appWidgetManager.getAppWidgetIds(widgetComponent)
+
+                if (appWidgetIds.isNotEmpty()) {
+                    val updateIntent = Intent(appContext, providerClass).apply {
+                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, appWidgetIds)
+                    }
+                    appContext.sendBroadcast(updateIntent)
                 }
-                appContext.sendBroadcast(updateIntent)
             }
 
             call.resolve()
