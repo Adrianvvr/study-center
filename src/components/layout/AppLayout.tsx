@@ -70,7 +70,7 @@ const UndoToast = memo(function UndoToast(): React.JSX.Element {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 16 }}
-          className="glass fixed right-3 bottom-20 left-3 z-50 flex items-center justify-between gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:right-auto sm:bottom-4 sm:left-24 sm:justify-start"
+          className="glass fixed right-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] left-3 z-50 flex items-center justify-between gap-3 bg-surface-strong px-4 py-2.5 text-xs shadow-xl sm:right-auto sm:bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:left-24 sm:justify-start"
         >
           <span className="max-w-60 truncate text-ink">Eliminado: {undoItem.label}</span>
           <button
@@ -377,7 +377,7 @@ export default function AppLayout(): React.JSX.Element {
           </motion.div>
         </AnimatePresence>
         {focus && (
-          <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
+          <div className="fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-40 flex items-center gap-2">
             {page !== 'pomodoro' && <FloatingPomodoroPill />}
             <button
               onClick={() => setFocus(false)}

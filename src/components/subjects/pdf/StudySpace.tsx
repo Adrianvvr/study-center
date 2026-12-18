@@ -487,7 +487,7 @@ export default function StudySpace({
         mobileReaderOpen
           ? 'fixed inset-0 z-50 bg-bg pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]'
           : expanded
-            ? 'fixed inset-0 z-50 bg-bg p-3'
+            ? 'fixed inset-0 z-50 bg-bg pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pr-[calc(0.75rem+env(safe-area-inset-right,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pl-[calc(0.75rem+env(safe-area-inset-left,0px))]'
             : 'relative'
       }
     >

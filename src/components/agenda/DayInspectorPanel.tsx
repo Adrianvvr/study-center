@@ -568,7 +568,7 @@ export const DayInspectorDrawer = memo(function DayInspectorDrawer({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 28 }}
             transition={{ duration: 0.18 }}
-            className="glass fixed inset-x-2 top-16 bottom-2 z-50 flex flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none sm:inset-auto sm:top-3 sm:right-3 sm:bottom-3 sm:w-[23rem] sm:max-w-[calc(100vw-1.5rem)]"
+            className="glass fixed inset-x-2 top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(0.5rem+env(safe-area-inset-bottom,0px))] z-50 flex flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none sm:inset-auto sm:top-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:right-[calc(0.75rem+env(safe-area-inset-right,0px))] sm:bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:w-[23rem] sm:max-w-[calc(100vw-1.5rem)]"
           >
             <DayInspectorBody {...props} onCloseDrawer={onClose} />
           </motion.aside>

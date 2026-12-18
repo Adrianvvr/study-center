@@ -71,7 +71,7 @@ export function QuickExamModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur-sm"
     >
       <motion.form
         ref={dialogRef}
@@ -337,7 +337,7 @@ export function DayDetailModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] backdrop-blur-xs sm:p-6"
     >
       <motion.div
         ref={dialogRef}
@@ -348,7 +348,7 @@ export function DayDetailModal({
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 16, opacity: 0 }}
         onClick={(e) => e.stopPropagation()}
-        className="glass flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden bg-surface-strong shadow-2xl"
+        className="glass flex max-h-full w-full max-w-2xl flex-col overflow-hidden bg-surface-strong shadow-2xl sm:max-h-[90dvh]"
       >
         <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
           <div className="flex items-center gap-2">

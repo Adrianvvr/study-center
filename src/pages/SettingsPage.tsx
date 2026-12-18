@@ -744,7 +744,7 @@ export default function SettingsPage(): React.JSX.Element {
       {dangerModalOpen && (
         <div
           onClick={() => setDangerModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur-xs"
         >
           <div
             ref={dangerModalRef}

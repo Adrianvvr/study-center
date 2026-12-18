@@ -249,7 +249,7 @@ export default function ReminderForm({
           type="submit"
           aria-label={editing ? 'Guardar' : 'Añadir'}
           disabled={!title.trim()}
-          className="rounded-lg bg-accent p-1.5 text-bg transition hover:scale-105 disabled:opacity-50 disabled:hover:scale-100"
+          className="shrink-0 rounded-lg bg-accent p-2.5 text-bg transition hover:scale-105 disabled:opacity-50 disabled:hover:scale-100 sm:p-1.5"
         >
           {editing ? <Check size={16} /> : <Plus size={16} />}
         </button>

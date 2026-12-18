@@ -250,7 +250,7 @@ const PomodoroDrawer = memo(function PomodoroDrawer({
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 24 }}
             transition={{ duration: 0.18 }}
-            className="glass fixed top-3 right-3 bottom-3 z-[58] flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
+            className="glass fixed top-[calc(0.75rem+env(safe-area-inset-top,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-[58] flex w-[22rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
           >
             <header className="flex items-center gap-2 border-b border-line px-4 py-3">
               <Timer size={17} className="text-accent-strong" />

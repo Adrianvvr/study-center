@@ -293,7 +293,7 @@ function CommandPaletteDialog({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/50 p-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/50 p-4 pt-[calc(12vh+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] backdrop-blur-sm"
     >
       <motion.div
         ref={panelRef}
@@ -306,7 +306,7 @@ function CommandPaletteDialog({
         exit={{ scale: 0.97, y: -8 }}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
-        className="glass flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
+        className="glass flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden bg-surface-strong shadow-2xl outline-none"
       >
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <Search size={17} className="text-muted" />
